@@ -20,6 +20,12 @@ public static partial class HttpResponseMessageExtensions
 	/// <typeparam name="T"> The type of the value in the body </typeparam>
 	/// <param name="response"> The response of the remote API </param>
 	/// <param name="cancellationToken"> The token to cancel reading the body </param>
+	/// <example>
+	/// <code>
+	/// using var response = await httpClient.GetAsync("invoices/1", cancellationToken);
+	/// var (invoice, details) = await response.ToDomainResultAsync&lt;InvoiceResponseDto&gt;(cancellationToken);
+	/// </code>
+	/// </example>
 	public static async Task<IDomainResult<T>> ToDomainResultAsync<T>(this HttpResponseMessage response, CancellationToken cancellationToken = default)
 	{
 		if (ToStatus(response.StatusCode) != DomainOperationStatus.Success)
