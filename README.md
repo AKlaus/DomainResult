@@ -307,26 +307,7 @@ Task<(T, IDomainResult)>.ToResult();
 
 ### Conversion from an HTTP response
 
-A service that calls another API can turn the `HttpResponseMessage` back into a domain result:
-
-| Returned type             | Extension methods                  |
-|---------------------------|------------------------------------|
-| `Task<IDomainResult>`     | `ToDomainResultAsync()`            |
-| `Task<IDomainResult<T>>`  | `ToDomainResultAsync<T>()`         |
-
-The HTTP code gives the status. The mapping is fixed and does not read `HttpCodeConvention`, because the remote API has its own conventions:
-
-| HTTP code                            | `IDomainResult.Status`    |
-|--------------------------------------|---------------------------|
-| 2xx                                  | `Success`                 |
-| 401, 403                             | `Unauthorized`            |
-| 404                                  | `NotFound`                |
-| 409                                  | `Conflict`                |
-| 413                                  | `ContentTooLarge`         |
-| 5xx                                  | `CriticalDependencyError` |
-| Any other code, 400 and 422 included | `Failed`                  |
-
-A JSON body of Problem Details gives the errors. Each message in `errors` becomes one error, and a `Failed` result keeps the member names. Otherwise, `detail` becomes the error, or `title` when `detail` is empty. Several errors that `ToActionResult()` or `ToResult()` joined into `detail` come back as one error. A 2xx response gives the value of `IDomainResult<T>` from its JSON body, or the default value when the body is empty, as for `204 NoContent`.
+A service that calls another API can turn the `HttpResponseMessage` back into a domain result with `ToDomainResultAsync()` or `ToDomainResultAsync<T>()`. The HTTP code gives the status, and a Problem Details body gives the errors.
 
 ```csharp
 using var response = await httpClient.GetAsync("invoices/1");
