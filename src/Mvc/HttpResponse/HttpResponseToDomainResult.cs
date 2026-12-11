@@ -112,8 +112,11 @@ public static partial class HttpResponseMessageExtensions
 		       || mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase));
 
 	/// <summary>
-	///		Converts the string arrays of an 'errors' object to one <see cref="ValidationResult"/> for each message. An empty key gives no member name.
+	///		Converts the string arrays of an 'errors' object to one <see cref="ValidationResult"/> for each message
 	/// </summary>
+	/// <remarks>
+	///		An empty key gives no member name.
+	/// </remarks>
 	private static ValidationResult[] ToValidationResults(JsonElement errors)
 		=> errors.ValueKind != JsonValueKind.Object
 			? []
