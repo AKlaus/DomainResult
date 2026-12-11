@@ -6,7 +6,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace DomainResults.Common;
 
 /// <inheritdoc/>
-public class DomainResult<TValue> : IDomainResult<TValue>
+public class DomainResult<TValue> : IDomainResult<TValue>, IValidationErrorsProvider
 {
 	private readonly IDomainResult _status;
 
@@ -14,6 +14,9 @@ public class DomainResult<TValue> : IDomainResult<TValue>
 	public DomainOperationStatus Status			=> _status.Status;
 	/// <inheritdoc/>
 	public IReadOnlyCollection<string> Errors	=> _status.Errors;
+	/// <inheritdoc/>
+	IReadOnlyDictionary<string, IReadOnlyCollection<string>> IValidationErrorsProvider.ValidationErrors
+		=> _status is IValidationErrorsProvider provider ? provider.ValidationErrors : DomainResult.NoValidationErrors;
 	/// <inheritdoc/>
 	public bool IsSuccess						=> _status.IsSuccess;
 
@@ -141,7 +144,7 @@ public class DomainResult<TValue> : IDomainResult<TValue>
 	/// 	Initiate from a <see cref="IDomainResult{T}"/> instance of another 'T'
 	/// </summary>
 	public static IDomainResult<TValue> From<TOld>(IDomainResult<TOld> result) 
-		=> new DomainResult<TValue>(default, new DomainResult(result.Status, result.Errors));
+		=> new DomainResult<TValue>(default, new DomainResult(result));
 		
 	#endregion // Extensions of 'IDomainResult<T>' [STATIC, PUBLIC] -------
 

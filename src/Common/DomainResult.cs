@@ -1,16 +1,27 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using System.Collections.ObjectModel;
+using System.ComponentModel.DataAnnotations;
 
 // ReSharper disable MemberCanBePrivate.Global
 
 namespace DomainResults.Common;
 
 /// <inheritdoc/>
-public partial class DomainResult : IDomainResult
+public partial class DomainResult : IDomainResult, IValidationErrorsProvider
 {
+	/// <summary>
+	///		Validation errors of a result without validation results
+	/// </summary>
+	internal static readonly IReadOnlyDictionary<string, IReadOnlyCollection<string>> NoValidationErrors
+		= new ReadOnlyDictionary<string, IReadOnlyCollection<string>>(new Dictionary<string, IReadOnlyCollection<string>>());
+
+	private readonly IReadOnlyDictionary<string, IReadOnlyCollection<string>> _validationErrors;
+
 	/// <inheritdoc/>
 	public DomainOperationStatus Status { get; }
 	/// <inheritdoc/>
 	public IReadOnlyCollection<string> Errors { get; }
+	/// <inheritdoc/>
+	IReadOnlyDictionary<string, IReadOnlyCollection<string>> IValidationErrorsProvider.ValidationErrors => _validationErrors;
 	/// <inheritdoc/>
 	public bool IsSuccess => Status == DomainOperationStatus.Success;
 
@@ -35,6 +46,7 @@ public partial class DomainResult : IDomainResult
 	{
 		Status = status;
 		Errors = errors.ToArray();
+		_validationErrors = NoValidationErrors;
 	}
 	/// <summary>
 	///		Creates a new instance with faulty status and validation error messages
@@ -42,10 +54,24 @@ public partial class DomainResult : IDomainResult
 	/// <param name="validationResults"> Validation error messages </param>
 	protected DomainResult(IEnumerable<ValidationResult> validationResults)
 	{
+		var results = validationResults.ToArray();
 		Status = DomainOperationStatus.Failed;
-		Errors = (from message in validationResults
+		Errors = (from message in results
 				select $"{message.ErrorMessage}{(message.MemberNames?.Any() == true ? " (" + string.Join(", ", message.MemberNames) + ")" : "")}"
 			).ToArray();
+		_validationErrors = ToValidationErrors(results);
+	}
+	/// <summary>
+	///		Creates a copy of a result, with its validation errors if it provides them
+	/// </summary>
+	/// <param name="source"> The result to copy </param>
+	internal DomainResult(IDomainResultBase source)
+	{
+		Status = source.Status;
+		Errors = source.Errors.ToArray();
+		_validationErrors = source is IValidationErrorsProvider { ValidationErrors.Count: > 0 } provider
+			? ToReadOnly(provider.ValidationErrors, pair => pair.Key, pair => pair.Value)
+			: NoValidationErrors;
 	}
 	#endregion // Constructors [PUBLIC, PROTECTED] ------------------------
 
@@ -156,4 +182,19 @@ public partial class DomainResult : IDomainResult
 	public static Task<IDomainResult> CriticalDependencyErrorTask(string? error = null)	=> Task.FromResult(CriticalDependencyError(error));
 
 	#endregion // Extensions of 'Task<IDomainResult>' [STATIC, PUBLIC] ----
+
+	#region Validation errors [PRIVATE] -----------------------------------
+
+	private static IReadOnlyDictionary<string, IReadOnlyCollection<string>> ToValidationErrors(IEnumerable<ValidationResult> validationResults)
+		=> ToReadOnly(from result in validationResults
+		              from member in result.MemberNames?.Any() == true ? result.MemberNames : new[] { string.Empty }
+		              group result.ErrorMessage ?? string.Empty by member ?? string.Empty,
+		              messages => messages.Key,
+		              messages => messages);
+
+	private static IReadOnlyDictionary<string, IReadOnlyCollection<string>> ToReadOnly<T>(IEnumerable<T> items, Func<T, string> memberOf, Func<T, IEnumerable<string>> messagesOf)
+		=> new ReadOnlyDictionary<string, IReadOnlyCollection<string>>(
+			items.ToDictionary(memberOf, item => (IReadOnlyCollection<string>)Array.AsReadOnly(messagesOf(item).ToArray()), StringComparer.Ordinal));
+
+	#endregion // Validation errors [PRIVATE] -----------------------------
 }

@@ -185,7 +185,7 @@ Task<(int val, IDomainResult state)> res = IDomainResult.NotFoundTask<int>();  /
 _Notes_:
 
 - The `Task` suffix on the extension methods indicates that the returned type is wrapped in a `Task` (e.g. `SuccessTask()`, `FailedTask()`, `NotFoundTask()`, `UnauthorizedTask()`).
-- The `Failed()` and `NotFound()` methods take as input parameters: `string`, `string[]`. `Failed()` can also take [ValidationResult](https://docs.microsoft.com/en-us/dotnet/api/system.componentmodel.dataannotations.validationresult).
+- The `Failed()` and `NotFound()` methods take as input parameters: `string`, `string[]`. `Failed()` can also take [ValidationResult](https://docs.microsoft.com/en-us/dotnet/api/system.componentmodel.dataannotations.validationresult). Then `Errors` shows the member names in brackets, and a cast to `IValidationErrorsProvider` gives the messages keyed by member name.
 
 ### Type conversion
 Type conversion comes in handy for propagating errors from nested method calls, e.g. from `IDomainResult` to `IDomainResult<T>`, or the other way around, etc.
@@ -227,6 +227,17 @@ The mapping rules are built around `IDomainResult.Status`:
 | `Conflict`                | HTTP code `409 Conflict` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/409))                                                                                                                                                                |
 | `ContentTooLarge`         | HTTP code `413 Content Too Large` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/413))                                                                                                                                                       |
 | `CriticalDependencyError` | HTTP code `503 Service Unavailable` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503))                                                                                                                                                     |
+
+A failed result from `ValidationResult` items keeps the HTTP code of `Failed`, but returns `ValidationProblemDetails` (`HttpValidationProblemDetails` for `IResult`), as ASP.NET Core model validation does. Other results put their messages in `detail`. Without `type` and `traceId`, the two bodies are:
+
+```jsonc
+// IDomainResult.Failed("Ahh!")
+{ "title": "Bad Request", "status": 400, "detail": "Ahh!" }
+// IDomainResult.Failed(new[] { new ValidationResult("Ahh!", new[] { "Name" }) })
+{ "title": "Bad Request", "status": 400, "errors": { "Name": [ "Ahh!" ] } }
+```
+
+A message without a member name goes under the key `""`. In OpenAPI, declare the validation response with `.ProducesValidationProblem()` on a minimal-API endpoint, or `[ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]` on a controller action.
 
 <sub><sup>Note: `DomainResult` package has dependency on `Microsoft.AspNetCore.*` namespace and `DomainResult.Common` package.</sup></sub>
 
