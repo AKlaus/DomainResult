@@ -33,9 +33,10 @@ public static class ResultExecutionExtension
 	///		Runs the <see cref="IResult"/> as the minimal API does, and returns the HTTP code and the JSON body of the response
 	/// </summary>
 	/// <param name="result"> The <see cref="IResult"/> to run </param>
-	public static async Task<(int statusCode, JsonElement body)> ExecuteToJsonAsync(this IResult result)
+	/// <param name="configureServices"> Optional services to register </param>
+	public static async Task<(int statusCode, JsonElement body)> ExecuteToJsonAsync(this IResult result, Action<IServiceCollection>? configureServices = null)
 	{
-		var httpContext = CreateHttpContext(_ => { });
+		var httpContext = CreateHttpContext(services => configureServices?.Invoke(services));
 		await result.ExecuteAsync(httpContext);
 		return ReadResponse(httpContext);
 	}

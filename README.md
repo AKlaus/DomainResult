@@ -433,8 +433,12 @@ app.MapGet("/",
 ```
 
 Both conversions set `type` to the RFC link that ASP.NET Core has for the HTTP code, unless the `errorAction` sets it.
-The `IActionResult` conversion builds the response with the MVC `ProblemDetailsFactory`, as `ControllerBase.Problem()` does.
-So the response also has `traceId` and the `AddProblemDetails()` customisation.
+Both conversions also apply the `AddProblemDetails()` customisation, each in its own way:
+
+- The `IActionResult` conversion builds the response with the MVC `ProblemDetailsFactory`, as `ControllerBase.Problem()` does.
+  So the response always has `traceId`. A custom `IProblemDetailsWriter` does not apply, as for `ControllerBase.Problem()`.
+- The `IResult` conversion writes the response with the `IProblemDetailsService`, if the app calls `AddProblemDetails()`.
+  So a custom `IProblemDetailsWriter` applies. The response has `traceId` only with `AddProblemDetails()` on .NET 9 or later.
 
 ## Alternative solutions
 

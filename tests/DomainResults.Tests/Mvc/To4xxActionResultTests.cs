@@ -127,12 +127,17 @@ public class To_4xx_ActionResult_Tests
 		// GIVEN 'AddProblemDetails()' with a customisation that adds an extension
 		var domainResult = DomainResult.NotFound("1");
 
-		// WHEN the IActionResult conversion runs
-		var (_, body) = await domainResult.ToActionResult()
-		                                  .ExecuteToJsonAsync(services => services.AddProblemDetails(o => o.CustomizeProblemDetails = c => c.ProblemDetails.Extensions["customised"] = true));
+		static void AddCustomisedProblemDetails(IServiceCollection services)
+			=> services.AddProblemDetails(o => o.CustomizeProblemDetails = c => c.ProblemDetails.Extensions["customised"] = true);
 
-		// THEN the body has the extension of the customisation
-		Assert.True(body.GetProperty("customised").GetBoolean());
+		// WHEN the IActionResult conversion runs with the ProblemDetailsFactory
+		var (_, actionBody) = await domainResult.ToActionResult().ExecuteToJsonAsync(AddCustomisedProblemDetails);
+		// and the IResult conversion runs with the IProblemDetailsService
+		var (_, resultBody) = await domainResult.ToResult().ExecuteToJsonAsync(AddCustomisedProblemDetails);
+
+		// THEN both bodies have the extension of the customisation
+		Assert.True(actionBody.GetProperty("customised").GetBoolean());
+		Assert.True(resultBody.GetProperty("customised").GetBoolean());
 	}
 
 	#region Auxiliary methods [PRIVATE] -----------------------------------
