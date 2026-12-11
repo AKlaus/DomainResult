@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Diagnostics.CodeAnalysis;
 
 using DomainResults.Common;
 using DomainResults.Common.Exceptions;
@@ -9,60 +10,34 @@ namespace DomainResults.Tests.Common;
 
 public class ValidationErrorsTests
 {
-	[Fact]
-	public void Failed_ValidationResults_GroupsMessagesByMember()
+	[Theory]
+	[MemberData(nameof(ValidationResultCases))]
+	public void Failed_ValidationResults_KeysMessagesByMember(ValidationResult[] validationResults, Dictionary<string, string[]> expectedValidationErrors, string[] expectedErrors)
 	{
-		// GIVEN validation results with one member, two members, and no member
-		var validationResults = new[]
-			{
-				new ValidationResult("1", ["a"]),
-				new ValidationResult("2", ["a", "b"]),
-				new ValidationResult("3")
-			};
-
+		// GIVEN validation results
 		// WHEN a failed result is created from them
 		var domainResult = DomainResult.Failed(validationResults);
 
-		// THEN the messages are keyed by member, and the message without a member has an empty key
+		// THEN the messages are keyed by member
 		Assert.Equal(DomainOperationStatus.Failed, domainResult.Status);
-		Assert.Equal(new Dictionary<string, string[]> { ["a"] = ["1", "2"], ["b"] = ["2"], [""] = ["3"] }, ReadValidationErrors(domainResult));
+		Assert.Equal(expectedValidationErrors, ReadValidationErrors(domainResult));
 		// and the errors keep the member names in brackets
-		Assert.Equal(["1 (a)", "2 (a, b)", "3"], domainResult.Errors);
+		Assert.Equal(expectedErrors, domainResult.Errors);
 	}
-
-	[Fact]
-	public void Failed_NullMessageAndNullMemberName_KeepsThemAsEmptyText()
-	{
-		// GIVEN validation results with a null message, and with a null member name
-		var domainResult = DomainResult.Failed([new ValidationResult(null), new ValidationResult("2", [null!])]);
-
-		// WHEN the validation errors are read
-		var validationErrors = ReadValidationErrors(domainResult);
-
-		// THEN the null message and the null member name become empty text
-		Assert.Equal(new Dictionary<string, string[]> { [""] = ["", "2"] }, validationErrors);
-		Assert.Equal(["", "2 ()"], domainResult.Errors);
-	}
-
-	[Theory]
-	[MemberData(nameof(ShapeCases))]
-	public void Failed_ValidationResultsInEachShape_HasValidationErrors(Func<IEnumerable<ValidationResult>, IDomainResultBase> failedFunc)
-	{
-		// GIVEN a validation result of a member
-		var validationResults = new[] { new ValidationResult("1", ["a"]) };
-
-		// WHEN a failed result of the shape is created from it
-		var domainResult = failedFunc(validationResults);
-
-		// THEN the result has the message keyed by the member
-		Assert.Equal(DomainOperationStatus.Failed, domainResult.Status);
-		Assert.Equal(new Dictionary<string, string[]> { ["a"] = ["1"] }, ReadValidationErrors(domainResult));
-	}
-	public static TheoryData<Func<IEnumerable<ValidationResult>, IDomainResultBase>> ShapeCases => new()
+	public static TheoryData<ValidationResult[], Dictionary<string, string[]>, string[]> ValidationResultCases => new()
 		{
-			v => IDomainResult.Failed(v),
-			v => IDomainResult<int>.Failed(v),
-			v => IDomainResult.Failed<int>(v).Item2
+			// One member, two members, and no member, which has the empty key
+			{
+				[new ValidationResult("1", ["a"]), new ValidationResult("2", ["a", "b"]), new ValidationResult("3")],
+				new Dictionary<string, string[]> { ["a"] = ["1", "2"], ["b"] = ["2"], [""] = ["3"] },
+				["1 (a)", "2 (a, b)", "3"]
+			},
+			// A null message and a null member name become empty text
+			{
+				[new ValidationResult(null), new ValidationResult("2", [null!])],
+				new Dictionary<string, string[]> { [""] = ["", "2"] },
+				["", "2 ()"]
+			}
 		};
 
 	[Fact]
@@ -79,79 +54,47 @@ public class ValidationErrorsTests
 	}
 
 	[Theory]
-	[MemberData(nameof(ConsumerResultCases))]
-	public void ToAndDomainResultException_ConsumerResult_HasNoValidationErrors(Func<IDomainResult, IDomainResultBase> convertFunc)
+	[MemberData(nameof(ConversionCases))]
+	[SuppressMessage("Usage", "xUnit1026:Theory methods should use all of their parameters", Justification = "The conversion names the test case")]
+	public void Conversion_Result_KeepsValidationErrors(string conversion, Func<IDomainResultBase> convertFunc, Dictionary<string, string[]> expectedValidationErrors)
 	{
-		// GIVEN a consumer's result type that does not provide validation errors
-		IDomainResult domainResult = new ConsumerResult();
+		// GIVEN a result, with or without validation errors
+		// WHEN the conversion wraps or copies it
+		var converted = convertFunc();
 
-		// WHEN the result is wrapped or copied
-		var converted = convertFunc(domainResult);
-
-		// THEN the new result has no validation errors
-		Assert.Empty(ReadValidationErrors(converted));
+		// THEN the new result has the validation errors of the original
+		Assert.Equal(expectedValidationErrors, ReadValidationErrors(converted));
 	}
-	public static TheoryData<Func<IDomainResult, IDomainResultBase>> ConsumerResultCases => new()
+	public static TheoryData<string, Func<IDomainResultBase>, Dictionary<string, string[]>> ConversionCases => new()
 		{
-			r => r.To<int>(),
-			r => new DomainResultException(r).DomainResult
+			{ "DomainResult<T>.Deconstruct()",				() => DeconstructedDetails(DomainResult.Failed<int>(ValidationResults)),	ExpectedValidationErrors },
+			{ "IDomainResult<T>.Deconstruct()",				() => DeconstructedDetails(new ConsumerResultWithValidationErrors()),		ExpectedValidationErrors },
+			{ "To<TOld, TNew>()",							() => DomainResult.Failed<int>(ValidationResults).To<int, long>(),			ExpectedValidationErrors },
+			{ "ThrowIfNoSuccess()",							() => ThrownDomainResult(DomainResult.Failed(ValidationResults)),			ExpectedValidationErrors },
+			{ "To<T>() of a consumer's result",				() => ((IDomainResult)new ConsumerResult()).To<int>(),						new Dictionary<string, string[]>() },
+			{ "ThrowIfNoSuccess() of a consumer's result",	() => ThrownDomainResult(new ConsumerResult()),								new Dictionary<string, string[]>() }
 		};
 
-	[Fact]
-	public void Deconstruct_ValidationErrors_KeepsValidationErrors()
-	{
-		// GIVEN a failed result with a value type and validation results
-		IDomainResult<int> domainResult = DomainResult.Failed<int>([new ValidationResult("1", ["a"])]);
+	#region Auxiliary methods [PRIVATE] -----------------------------------
 
-		// WHEN it is deconstructed
+	private static readonly ValidationResult[] ValidationResults = [new("1", ["a"])];
+	private static readonly Dictionary<string, string[]> ExpectedValidationErrors = new() { ["a"] = ["1"] };
+
+	private static IDomainResult DeconstructedDetails(IDomainResult<int> domainResult)
+	{
 		var (_, details) = domainResult;
-
-		// THEN the details keep the validation errors
-		Assert.Equal(ReadValidationErrors(domainResult), ReadValidationErrors(details));
+		return details;
 	}
 
-	[Fact]
-	public void Deconstruct_ConsumerResultWithValidationErrors_KeepsValidationErrors()
-	{
-		// GIVEN a consumer's result type with validation errors, which uses the default 'Deconstruct'
-		IDomainResult<int> domainResult = new ConsumerResultWithValidationErrors();
-
-		// WHEN it is deconstructed
-		var (_, details) = domainResult;
-
-		// THEN the details keep the validation errors
-		Assert.Equal(ReadValidationErrors(domainResult), ReadValidationErrors(details));
-	}
-
-	[Fact]
-	public void To_ValidationErrors_KeepsValidationErrors()
-	{
-		// GIVEN a failed result with a value type and validation results
-		var domainResult = DomainResult.Failed<int>([new ValidationResult("1", ["a"])]);
-
-		// WHEN it is converted to another value type
-		var converted = domainResult.To<int, long>();
-
-		// THEN the converted result keeps the validation errors
-		Assert.Equal(ReadValidationErrors(domainResult), ReadValidationErrors(converted));
-	}
-
-	[Fact]
-	public void ThrowIfNoSuccess_ValidationErrors_ExceptionKeepsValidationErrors()
-	{
-		// GIVEN a failed result with validation results
-		var domainResult = DomainResult.Failed([new ValidationResult("1", ["a"])]);
-
-		// WHEN the check throws
-		var exception = Assert.Throws<DomainResultException>(() => domainResult.ThrowIfNoSuccess());
-
-		// THEN the result in the exception keeps the validation errors
-		Assert.Equal(ReadValidationErrors(domainResult), ReadValidationErrors(exception.DomainResult));
-	}
+	private static IDomainResult ThrownDomainResult(IDomainResult domainResult)
+		=> Assert.Throws<DomainResultException>(() => domainResult.ThrowIfNoSuccess()).DomainResult;
 
 	private static Dictionary<string, string[]> ReadValidationErrors(IDomainResultBase domainResult)
 		=> ((IValidationErrorsProvider)domainResult).ValidationErrors.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray());
 
+	/// <summary>
+	///		A consumer's result type that does not provide validation errors
+	/// </summary>
 	private sealed class ConsumerResult : IDomainResult
 	{
 		public IReadOnlyCollection<string> Errors => ["1"];
@@ -159,6 +102,9 @@ public class ValidationErrorsTests
 		public DomainOperationStatus Status => DomainOperationStatus.Failed;
 	}
 
+	/// <summary>
+	///		A consumer's result type with validation errors, which uses the default <see cref="IDomainResult{T}.Deconstruct"/>
+	/// </summary>
 	private sealed class ConsumerResultWithValidationErrors : IDomainResult<int>, IValidationErrorsProvider
 	{
 		public int Value => default;
@@ -173,4 +119,6 @@ public class ValidationErrorsTests
 			return false;
 		}
 	}
+
+	#endregion // Auxiliary methods [PRIVATE] -----------------------------
 }
