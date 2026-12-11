@@ -83,7 +83,7 @@ public static partial class HttpResponseMessageExtensions
 			: $"{(int)response.StatusCode} {response.ReasonPhrase}";
 
 	/// <summary>
-	///		Reads the fields of a JSON body, or returns <see langword="null"/> for other content
+	///		Reads the fields of a JSON body, or returns <see langword="null"/> for other content or a body that is not valid JSON
 	/// </summary>
 	private static async Task<ProblemDetailsBody?> ReadProblemDetailsAsync(HttpContent content, CancellationToken cancellationToken)
 	{
@@ -100,9 +100,6 @@ public static partial class HttpResponseMessageExtensions
 		}
 	}
 
-	/// <summary>
-	///		Checks for <c>application/json</c>, <c>application/problem+json</c>, or another media type with the <c>+json</c> suffix
-	/// </summary>
 	private static bool IsJson(MediaTypeHeaderValue? contentType)
 		=> contentType?.MediaType is { } mediaType
 		   && (mediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase)
