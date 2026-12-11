@@ -25,6 +25,7 @@ Two tiny NuGet packages for applying the _Result Pattern_ to [ASP.NET Web API](h
 - ['DomainResult' package](#domainresult-package)
   - [Conversion to IActionResult](#conversion-to-iactionresult)
   - [Conversion to IResult (minimal API)](#conversion-to-iresult-minimal-api)
+  - [Conversion from an HTTP response](#conversion-from-an-http-response)
 - [Custom Problem Details output](#custom-problem-details-output)
   - [Custom response for 2xx HTTP codes](#custom-response-for-2xx-http-codes)
     - [Example (custom response for IActionResult)](#example-custom-response-for-iactionresult)
@@ -214,7 +215,7 @@ failedResult.ThrowIfNoSuccess<CustomException>();   // CustomException is thrown
 
 ## 'DomainResult' package
 
-**Converts a `IDomainResult`-based object to various `IActionResult` and `IResult`-based types providing 20+ static extension methods.**
+**Converts a `IDomainResult`-based object to various `IActionResult` and `IResult`-based types providing 20+ static extension methods, and an `HttpResponseMessage` back to a `IDomainResult`.**
 
 The mapping rules are built around `IDomainResult.Status`:
 
@@ -302,6 +303,17 @@ IDomainResult<T>.ToResult();
 // As above, but returns `Task<Results<Ok<T>, NoContent, ProblemHttpResult>>` with no need in 'await'
 Task<IDomainResult<T>>.ToResult();
 Task<(T, IDomainResult)>.ToResult();
+```
+
+### Conversion from an HTTP response
+
+A service that calls another API can turn the `HttpResponseMessage` back into a domain result with `ToDomainResultAsync()` or `ToDomainResultAsync<T>()`. The HTTP code gives the status, and a Problem Details body gives the errors.
+
+```csharp
+using var response = await httpClient.GetAsync("invoices/1");
+IDomainResult<InvoiceResponseDto> result = await response.ToDomainResultAsync<InvoiceResponseDto>();
+// Or deconstruct it into the value and the status
+var (invoice, details) = await response.ToDomainResultAsync<InvoiceResponseDto>();
 ```
 
 ## Custom Problem Details output
