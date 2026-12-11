@@ -311,7 +311,9 @@ A service that calls another API can turn the `HttpResponseMessage` back into a 
 
 ```csharp
 using var response = await httpClient.GetAsync("invoices/1");
-IDomainResult<InvoiceResponseDto> invoice = await response.ToDomainResultAsync<InvoiceResponseDto>();
+IDomainResult<InvoiceResponseDto> result = await response.ToDomainResultAsync<InvoiceResponseDto>();
+// Or deconstruct it into the value and the status
+var (invoice, details) = await response.ToDomainResultAsync<InvoiceResponseDto>();
 ```
 
 ## Custom Problem Details output
