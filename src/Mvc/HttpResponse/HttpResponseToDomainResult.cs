@@ -25,6 +25,7 @@ public static partial class HttpResponseMessageExtensions
 	///		404 to <see cref="DomainOperationStatus.NotFound"/>, 409 to <see cref="DomainOperationStatus.Conflict"/>, 413 to <see cref="DomainOperationStatus.ContentTooLarge"/>,
 	///		and any other code, 5xx included, to <see cref="DomainOperationStatus.CriticalDependencyError"/>.
 	///		A 5xx says that the remote API failed, which is a failed dependency call for the caller. Any other code is a response that the caller cannot use, which is a failed call too.
+	///		A later version can map some of these codes to new <see cref="DomainOperationStatus"/> values.
 	///		The mapping does not read <see cref="HttpCodeConvention"/>, because it holds the conventions of the caller's own API.
 	///		An <see cref="HttpValidationProblemDetails"/> body gives one error for each message in 'errors'. A <see cref="DomainOperationStatus.Failed"/> result keeps the member names as validation errors.
 	///		A <see cref="ProblemDetails"/> body gives 'detail' as one error, or 'title' when 'detail' is empty.
@@ -65,6 +66,8 @@ public static partial class HttpResponseMessageExtensions
 			404					=> DomainOperationStatus.NotFound,
 			409					=> DomainOperationStatus.Conflict,
 			413					=> DomainOperationStatus.ContentTooLarge,
+			// Far from ideal: this arm also takes codes with a closer meaning, such as 410 (Gone) and 412 (Precondition Failed).
+			// It stays until new DomainOperationStatus values give these codes their own arms.
 			_					=> DomainOperationStatus.CriticalDependencyError,
 		};
 
