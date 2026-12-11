@@ -32,12 +32,8 @@ public class HttpResponseToDomainResultTests
 		// WHEN the conversions to both result shapes run
 		var results = await ToBothShapesAsync(httpCode);
 
-		// THEN both results have the mapped status and no errors
-		Assert.All(results, result =>
-			{
-				Assert.Equal(expectedStatus, result.Status);
-				Assert.Empty(result.Errors);
-			});
+		// THEN both results have the mapped status
+		Assert.All(results, result => Assert.Equal(expectedStatus, result.Status));
 	}
 
 	[Fact]
@@ -80,9 +76,6 @@ public class HttpResponseToDomainResultTests
 	[InlineData("""{ "title": "T", "detail": "1" }""", "application/problem+json", new[] { "1" })]
 	[InlineData("""{ "title": "T", "detail": "" }""", "application/problem+json", new[] { "T" })]
 	[InlineData("""{ "title": "T" }""", "application/json", new[] { "T" })]
-	[InlineData("""{ "status": 404 }""", "application/problem+json", new string[0])]
-	[InlineData("""{ "title": "T", "detail": "1" }""", "text/plain", new string[0])]
-	[InlineData("not JSON", "application/problem+json", new string[0])]
 	public async Task ToDomainResultAsync_ProblemDetailsBody_ReturnsErrorFromBody(string body, string mediaType, string[] expectedErrors)
 	{
 		// GIVEN a 404 response with the body and the content type
@@ -94,6 +87,28 @@ public class HttpResponseToDomainResultTests
 			{
 				Assert.Equal(DomainOperationStatus.NotFound, result.Status);
 				Assert.Equal(expectedErrors, result.Errors);
+				Assert.Empty(ValidationErrorsOf(result));
+			});
+	}
+
+	[Theory]
+	[InlineData(502, "Proxy Error", null, null, "502 Proxy Error")]
+	[InlineData(404, null, null, null, "404 Not Found")]
+	[InlineData(599, null, null, null, "599")]
+	[InlineData(404, null, """{ "title": "T", "detail": "1" }""", "text/plain", "404 Not Found")]
+	[InlineData(404, null, "not JSON", "application/problem+json", "404 Not Found")]
+	[InlineData(404, null, """{ "status": 404 }""", "application/problem+json", "404 Not Found")]
+	[InlineData(400, null, """{ "title": "", "errors": { "name": [] } }""", "application/problem+json", "400 Bad Request")]
+	public async Task ToDomainResultAsync_NoErrorInBody_ReturnsHttpCodeError(int httpCode, string? reasonPhrase, string? body, string? mediaType, string expectedError)
+	{
+		// GIVEN a response with the reason phrase, and a body that gives no error
+		// WHEN the conversions to both result shapes run
+		var results = await ToBothShapesAsync(httpCode, body, mediaType ?? "application/problem+json", reasonPhrase);
+
+		// THEN both results have the HTTP code and its reason phrase as the only error
+		Assert.All(results, result =>
+			{
+				Assert.Equal([expectedError], result.Errors);
 				Assert.Empty(ValidationErrorsOf(result));
 			});
 	}
@@ -173,18 +188,18 @@ public class HttpResponseToDomainResultTests
 
 	#region Auxiliary methods [PRIVATE] -----------------------------------
 
-	private static HttpResponseMessage NewResponse(int httpCode, string? body = null, string mediaType = "application/problem+json")
+	private static HttpResponseMessage NewResponse(int httpCode, string? body = null, string mediaType = "application/problem+json", string? reasonPhrase = null)
 	{
-		var response = new HttpResponseMessage((HttpStatusCode)httpCode);
+		var response = new HttpResponseMessage((HttpStatusCode)httpCode) { ReasonPhrase = reasonPhrase };
 		if (body is not null)
 			response.Content = new StringContent(body, Encoding.UTF8, mediaType);
 		return response;
 	}
 
-	private static async Task<IDomainResultBase[]> ToBothShapesAsync(int httpCode, string? body = null, string mediaType = "application/problem+json")
+	private static async Task<IDomainResultBase[]> ToBothShapesAsync(int httpCode, string? body = null, string mediaType = "application/problem+json", string? reasonPhrase = null)
 	{
-		using var response = NewResponse(httpCode, body, mediaType);
-		using var responseOfT = NewResponse(httpCode, body, mediaType);
+		using var response = NewResponse(httpCode, body, mediaType, reasonPhrase);
+		using var responseOfT = NewResponse(httpCode, body, mediaType, reasonPhrase);
 		return
 		[
 			await response.ToDomainResultAsync(TestContext.Current.CancellationToken),

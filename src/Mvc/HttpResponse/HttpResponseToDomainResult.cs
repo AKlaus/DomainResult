@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -26,7 +27,8 @@ public static partial class HttpResponseMessageExtensions
 	///		A 5xx says that the remote API failed, which is a failed dependency call for the caller. Any other code is a response that the caller cannot use, which is a failed call too.
 	///		The mapping does not read <see cref="HttpCodeConvention"/>, because it holds the conventions of the caller's own API.
 	///		An <see cref="HttpValidationProblemDetails"/> body gives one error for each message in 'errors'. A <see cref="DomainOperationStatus.Failed"/> result keeps the member names as validation errors.
-	///		A <see cref="ProblemDetails"/> body gives 'detail' as one error, or 'title' when 'detail' is empty. Other content gives no errors.
+	///		A <see cref="ProblemDetails"/> body gives 'detail' as one error, or 'title' when 'detail' is empty.
+	///		A body without an error, other content included, gives the HTTP code and its reason phrase as the error, such as "502 Bad Gateway".
 	///		The <c>IActionResult</c> and <c>IResult</c> conversions join several errors without member names into 'detail', so they come back as one error.
 	/// </remarks>
 	/// <param name="response"> The response of the remote API </param>
@@ -38,14 +40,15 @@ public static partial class HttpResponseMessageExtensions
 			return DomainResult.Success();
 
 		var problemDetails = await ReadProblemDetailsAsync(response.Content, cancellationToken).ConfigureAwait(false);
-		if (problemDetails?.Errors is { Count: > 0 } errors)
+		var validationResults = problemDetails?.Errors is { } errors ? ToValidationResults(errors).ToArray() : [];
+		if (validationResults.Length > 0)
 		{
-			var failed = DomainResult.Failed(ToValidationResults(errors));
+			var failed = DomainResult.Failed(validationResults);
 			return status == DomainOperationStatus.Failed ? failed : new DomainResult(status, failed.Errors);
 		}
 
 		var message = !string.IsNullOrEmpty(problemDetails?.Detail) ? problemDetails.Detail : problemDetails?.Title;
-		return new DomainResult(status, string.IsNullOrEmpty(message) ? [] : [message]);
+		return new DomainResult(status, [!string.IsNullOrEmpty(message) ? message : ToHttpCodeError(response)]);
 	}
 
 	/// <summary>
@@ -64,6 +67,17 @@ public static partial class HttpResponseMessageExtensions
 			413					=> DomainOperationStatus.ContentTooLarge,
 			_					=> DomainOperationStatus.CriticalDependencyError,
 		};
+
+	/// <summary>
+	///		Describes the HTTP code of a response without an error in its body, such as "502 Bad Gateway"
+	/// </summary>
+	/// <remarks>
+	///		.NET gives the standard reason phrase of a known code when the response has none, as on HTTP/2. An unknown code, such as 599, gives the number only.
+	/// </remarks>
+	private static string ToHttpCodeError(HttpResponseMessage response)
+		=> string.IsNullOrEmpty(response.ReasonPhrase)
+			? ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture)
+			: $"{(int)response.StatusCode} {response.ReasonPhrase}";
 
 	/// <summary>
 	///		Reads the fields of a JSON body, or returns <see langword="null"/> for other content
