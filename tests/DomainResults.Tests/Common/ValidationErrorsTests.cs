@@ -111,6 +111,19 @@ public class ValidationErrorsTests
 	}
 
 	[Fact]
+	public void Deconstruct_ConsumerResultWithValidationErrors_KeepsValidationErrors()
+	{
+		// GIVEN a consumer's result type with validation errors, which uses the default 'Deconstruct'
+		IDomainResult<int> domainResult = new ConsumerResultWithValidationErrors();
+
+		// WHEN it is deconstructed
+		var (_, details) = domainResult;
+
+		// THEN the details keep the validation errors
+		Assert.Equal(ReadValidationErrors(domainResult), ReadValidationErrors(details));
+	}
+
+	[Fact]
 	public void To_ValidationErrors_KeepsValidationErrors()
 	{
 		// GIVEN a failed result with a value type and validation results
@@ -144,5 +157,20 @@ public class ValidationErrorsTests
 		public IReadOnlyCollection<string> Errors => ["1"];
 		public bool IsSuccess => false;
 		public DomainOperationStatus Status => DomainOperationStatus.Failed;
+	}
+
+	private sealed class ConsumerResultWithValidationErrors : IDomainResult<int>, IValidationErrorsProvider
+	{
+		public int Value => default;
+		public IReadOnlyCollection<string> Errors => ["1 (a)"];
+		public bool IsSuccess => false;
+		public DomainOperationStatus Status => DomainOperationStatus.Failed;
+		public IReadOnlyDictionary<string, IReadOnlyCollection<string>> ValidationErrors { get; }
+			= new Dictionary<string, IReadOnlyCollection<string>> { ["a"] = ["1"] };
+		public bool TryGetValue(out int value)
+		{
+			value = default;
+			return false;
+		}
 	}
 }
