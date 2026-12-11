@@ -247,6 +247,9 @@ A message without a member name has the key `""`:
 }
 ```
 
+To describe this response in OpenAPI, declare it with `.ProducesValidationProblem()` on a minimal-API endpoint.
+On a controller action, use `[ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]`.
+
 <sub><sup>Note: `DomainResult` package has dependency on `Microsoft.AspNetCore.*` namespace and `DomainResult.Common` package.</sup></sub>
 
 ### Conversion to IActionResult
