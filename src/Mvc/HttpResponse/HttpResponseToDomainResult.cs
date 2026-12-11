@@ -28,6 +28,7 @@ public static partial class HttpResponseMessageExtensions
 	///		A later version can map some of these codes to new <see cref="DomainOperationStatus"/> values.
 	///		The mapping does not read <see cref="HttpCodeConvention"/>, because it holds the conventions of the caller's own API.
 	///		An <see cref="HttpValidationProblemDetails"/> body gives one error for each message in 'errors'. A <see cref="DomainOperationStatus.Failed"/> result keeps the member names as validation errors.
+	///		Another shape of 'errors', such as the list of RFC 9457, gives no errors, and 'detail' or 'title' gives the error.
 	///		A <see cref="ProblemDetails"/> body gives 'detail' as one error, or 'title' when 'detail' is empty.
 	///		A body without an error, other content included, gives the HTTP code and its reason phrase as the error, such as "502 Bad Gateway".
 	///		The <c>IActionResult</c> and <c>IResult</c> conversions join several errors without member names into 'detail', so they come back as one error.
@@ -41,8 +42,7 @@ public static partial class HttpResponseMessageExtensions
 			return DomainResult.Success();
 
 		var problemDetails = await ReadProblemDetailsAsync(response.Content, cancellationToken).ConfigureAwait(false);
-		var validationResults = problemDetails?.Errors is { } errors ? ToValidationResults(errors).ToArray() : [];
-		if (validationResults.Length > 0)
+		if (problemDetails is not null && ToValidationResults(problemDetails.Errors) is { Length: > 0 } validationResults)
 		{
 			var failed = DomainResult.Failed(validationResults);
 			return status == DomainOperationStatus.Failed ? failed : new DomainResult(status, failed.Errors);
@@ -109,18 +109,23 @@ public static partial class HttpResponseMessageExtensions
 		       || mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase));
 
 	/// <summary>
-	///		Converts the 'errors' of a body to one <see cref="ValidationResult"/> for each message. An empty key gives no member name.
+	///		Converts the string arrays of an 'errors' object to one <see cref="ValidationResult"/> for each message. An empty key gives no member name.
 	/// </summary>
-	private static IEnumerable<ValidationResult> ToValidationResults(IDictionary<string, string[]> errors)
-		=> from pair in errors
-		   from message in pair.Value ?? []
-		   select new ValidationResult(message, pair.Key.Length > 0 ? [pair.Key] : null);
+	private static ValidationResult[] ToValidationResults(JsonElement errors)
+		=> errors.ValueKind != JsonValueKind.Object
+			? []
+			: (from member in errors.EnumerateObject()
+			   where member.Value.ValueKind == JsonValueKind.Array
+			   from message in member.Value.EnumerateArray()
+			   where message.ValueKind == JsonValueKind.String
+			   select new ValidationResult(message.GetString(), member.Name.Length > 0 ? [member.Name] : null)).ToArray();
 
 	/// <summary>
 	///		The fields of a <see cref="ProblemDetails"/> or an <see cref="HttpValidationProblemDetails"/> body that give the errors
 	/// </summary>
 	/// <remarks>
 	///		<see cref="HttpValidationProblemDetails"/> does not fit, because its constructor sets a 'title' that the body may not have.
+	///		'errors' stays a <see cref="JsonElement"/>, because a shape other than an object of string arrays must not fail the whole body.
 	/// </remarks>
-	private sealed record ProblemDetailsBody(string? Title, string? Detail, Dictionary<string, string[]>? Errors);
+	private sealed record ProblemDetailsBody(string? Title, string? Detail, JsonElement Errors);
 }
