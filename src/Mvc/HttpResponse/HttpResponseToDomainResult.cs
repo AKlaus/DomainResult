@@ -20,9 +20,11 @@ public static partial class HttpResponseMessageExtensions
 	///		Returns an <see cref="IDomainResult"/> with the status that the HTTP code of the <paramref name="response"/> maps to, and the errors from its <see cref="ProblemDetails"/> body
 	/// </summary>
 	/// <remarks>
-	///		2xx maps to <see cref="DomainOperationStatus.Success"/>, 401 and 403 to <see cref="DomainOperationStatus.Unauthorized"/>, 404 to <see cref="DomainOperationStatus.NotFound"/>,
-	///		409 to <see cref="DomainOperationStatus.Conflict"/>, 413 to <see cref="DomainOperationStatus.ContentTooLarge"/>, 5xx to <see cref="DomainOperationStatus.CriticalDependencyError"/>,
-	///		and any other code to <see cref="DomainOperationStatus.Failed"/>. The mapping does not read <see cref="HttpCodeConvention"/>, because it holds the conventions of the caller's own API.
+	///		2xx maps to <see cref="DomainOperationStatus.Success"/>, 400 and 422 to <see cref="DomainOperationStatus.Failed"/>, 401 and 403 to <see cref="DomainOperationStatus.Unauthorized"/>,
+	///		404 to <see cref="DomainOperationStatus.NotFound"/>, 409 to <see cref="DomainOperationStatus.Conflict"/>, 413 to <see cref="DomainOperationStatus.ContentTooLarge"/>,
+	///		and any other code, 5xx included, to <see cref="DomainOperationStatus.CriticalDependencyError"/>.
+	///		A 5xx says that the remote API failed, which is a failed dependency call for the caller. Any other code is a response that the caller cannot use, which is a failed call too.
+	///		The mapping does not read <see cref="HttpCodeConvention"/>, because it holds the conventions of the caller's own API.
 	///		An <see cref="HttpValidationProblemDetails"/> body gives one error for each message in 'errors'. A <see cref="DomainOperationStatus.Failed"/> result keeps the member names as validation errors.
 	///		A <see cref="ProblemDetails"/> body gives 'detail' as one error, or 'title' when 'detail' is empty. Other content gives no errors.
 	///		The <c>IActionResult</c> and <c>IResult</c> conversions join several errors without member names into 'detail', so they come back as one error.
@@ -55,12 +57,12 @@ public static partial class HttpResponseMessageExtensions
 		=> (int)statusCode switch
 		{
 			>= 200 and <= 299	=> DomainOperationStatus.Success,
+			400 or 422			=> DomainOperationStatus.Failed,
 			401 or 403			=> DomainOperationStatus.Unauthorized,
 			404					=> DomainOperationStatus.NotFound,
 			409					=> DomainOperationStatus.Conflict,
 			413					=> DomainOperationStatus.ContentTooLarge,
-			>= 500 and <= 599	=> DomainOperationStatus.CriticalDependencyError,
-			_					=> DomainOperationStatus.Failed,
+			_					=> DomainOperationStatus.CriticalDependencyError,
 		};
 
 	/// <summary>

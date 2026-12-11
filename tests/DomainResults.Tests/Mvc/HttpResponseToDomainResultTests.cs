@@ -15,7 +15,7 @@ public class HttpResponseToDomainResultTests
 	[Theory]
 	[InlineData(200, DomainOperationStatus.Success)]
 	[InlineData(299, DomainOperationStatus.Success)]
-	[InlineData(300, DomainOperationStatus.Failed)]
+	[InlineData(300, DomainOperationStatus.CriticalDependencyError)]
 	[InlineData(400, DomainOperationStatus.Failed)]
 	[InlineData(401, DomainOperationStatus.Unauthorized)]
 	[InlineData(403, DomainOperationStatus.Unauthorized)]
@@ -23,7 +23,7 @@ public class HttpResponseToDomainResultTests
 	[InlineData(409, DomainOperationStatus.Conflict)]
 	[InlineData(413, DomainOperationStatus.ContentTooLarge)]
 	[InlineData(422, DomainOperationStatus.Failed)]
-	[InlineData(499, DomainOperationStatus.Failed)]
+	[InlineData(429, DomainOperationStatus.CriticalDependencyError)]
 	[InlineData(500, DomainOperationStatus.CriticalDependencyError)]
 	[InlineData(599, DomainOperationStatus.CriticalDependencyError)]
 	public async Task ToDomainResultAsync_HttpCode_ReturnsMappedStatus(int httpCode, DomainOperationStatus expectedStatus)
