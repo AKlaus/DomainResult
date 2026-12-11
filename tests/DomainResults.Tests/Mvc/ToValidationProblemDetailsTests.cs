@@ -71,26 +71,30 @@ public class ToValidationProblemDetailsTests
 		};
 
 	[Fact]
-	public void ToActionResultAndToResult_ErrorsWithSeveralOrNoMemberNames_GroupsMessagesByMember()
-	{
-		// GIVEN validation results: two for one member, one for two members, and one without a member
-		var domainResult = DomainResult.Failed([new ValidationResult("1", ["a"]), new ValidationResult("2", ["a", "b"]), new ValidationResult("3")]);
-
-		// WHEN the IActionResult and the IResult conversions run
-		var actionProblemDetails = (ValidationProblemDetails)((ObjectResult)domainResult.ToActionResult()).Value!;
-		var resultProblemDetails = (HttpValidationProblemDetails)((ProblemHttpResult)domainResult.ToResult().GetInnerResult()).ProblemDetails;
-
-		// THEN the messages are grouped by member, and the message without a member has an empty key
-		var expected = new Dictionary<string, string[]> { ["a"] = ["1", "2"], ["b"] = ["2"], [""] = ["3"] };
-		Assert.Equal(expected, actionProblemDetails.Errors);
-		Assert.Equal(expected, resultProblemDetails.Errors);
-	}
-
-	[Fact]
-	public void ToActionResultAndToResult_ErrorsWithoutMemberNames_ReturnsProblemDetailsWithDetail()
+	public void ToActionResultAndToResult_ErrorsWithoutMemberNames_ReturnsErrorsUnderEmptyKey()
 	{
 		// GIVEN validation results without member names
 		var domainResult = DomainResult.Failed([new ValidationResult("1"), new ValidationResult("2")]);
+
+		// WHEN the IActionResult and the IResult conversions run
+		var actionProblemDetails = ((ObjectResult)domainResult.ToActionResult()).Value;
+		var resultProblemDetails = ((ProblemHttpResult)domainResult.ToResult().GetInnerResult()).ProblemDetails;
+
+		// THEN both are validation problem details with the messages under the empty key, and no 'detail'
+		var expected = new Dictionary<string, string[]> { [""] = ["1", "2"] };
+		var actionValidationProblemDetails = Assert.IsType<ValidationProblemDetails>(actionProblemDetails);
+		var resultValidationProblemDetails = Assert.IsType<HttpValidationProblemDetails>(resultProblemDetails);
+		Assert.Equal(expected, actionValidationProblemDetails.Errors);
+		Assert.Equal(expected, resultValidationProblemDetails.Errors);
+		Assert.Null(actionValidationProblemDetails.Detail);
+		Assert.Null(resultValidationProblemDetails.Detail);
+	}
+
+	[Fact]
+	public void ToActionResultAndToResult_ConsumerResult_ReturnsProblemDetailsWithDetail()
+	{
+		// GIVEN a consumer's result type that does not provide validation errors
+		IDomainResult domainResult = new ConsumerResult();
 
 		// WHEN the IActionResult and the IResult conversions run
 		var actionProblemDetails = ((ObjectResult)domainResult.ToActionResult()).Value;
@@ -145,6 +149,13 @@ public class ToValidationProblemDetailsTests
 
 	private static Dictionary<string, string[]>? ReadErrors(JsonElement body)
 		=> body.GetProperty("errors").Deserialize<Dictionary<string, string[]>>();
+
+	private sealed class ConsumerResult : IDomainResult
+	{
+		public IReadOnlyCollection<string> Errors => ["1", "2"];
+		public bool IsSuccess => false;
+		public DomainOperationStatus Status => DomainOperationStatus.Failed;
+	}
 
 	#endregion // Auxiliary methods [PRIVATE] -----------------------------
 }
