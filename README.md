@@ -25,6 +25,7 @@ Two tiny NuGet packages for applying the _Result Pattern_ to [ASP.NET Web API](h
 - ['DomainResult' package](#domainresult-package)
   - [Conversion to IActionResult](#conversion-to-iactionresult)
   - [Conversion to IResult (minimal API)](#conversion-to-iresult-minimal-api)
+  - [Conversion from an HTTP response](#conversion-from-an-http-response)
 - [Custom Problem Details output](#custom-problem-details-output)
   - [Custom response for 2xx HTTP codes](#custom-response-for-2xx-http-codes)
     - [Example (custom response for IActionResult)](#example-custom-response-for-iactionresult)
@@ -214,7 +215,7 @@ failedResult.ThrowIfNoSuccess<CustomException>();   // CustomException is thrown
 
 ## 'DomainResult' package
 
-**Converts a `IDomainResult`-based object to various `IActionResult` and `IResult`-based types providing 20+ static extension methods.**
+**Converts a `IDomainResult`-based object to various `IActionResult` and `IResult`-based types providing 20+ static extension methods, and an `HttpResponseMessage` back to a `IDomainResult`.**
 
 The mapping rules are built around `IDomainResult.Status`:
 
@@ -302,6 +303,34 @@ IDomainResult<T>.ToResult();
 // As above, but returns `Task<Results<Ok<T>, NoContent, ProblemHttpResult>>` with no need in 'await'
 Task<IDomainResult<T>>.ToResult();
 Task<(T, IDomainResult)>.ToResult();
+```
+
+### Conversion from an HTTP response
+
+A service that calls another API can turn the `HttpResponseMessage` back into a domain result:
+
+| Returned type             | Extension methods                  |
+|---------------------------|------------------------------------|
+| `Task<IDomainResult>`     | `ToDomainResultAsync()`            |
+| `Task<IDomainResult<T>>`  | `ToDomainResultAsync<T>()`         |
+
+The HTTP code gives the status. The mapping is fixed and does not read `HttpCodeConvention`, because the remote API has its own conventions:
+
+| HTTP code                            | `IDomainResult.Status`    |
+|--------------------------------------|---------------------------|
+| 2xx                                  | `Success`                 |
+| 401, 403                             | `Unauthorized`            |
+| 404                                  | `NotFound`                |
+| 409                                  | `Conflict`                |
+| 413                                  | `ContentTooLarge`         |
+| 5xx                                  | `CriticalDependencyError` |
+| Any other code, 400 and 422 included | `Failed`                  |
+
+A JSON body of Problem Details gives the errors. Each message in `errors` becomes one error, and a `Failed` result keeps the member names. Otherwise, `detail` becomes the error, or `title` when `detail` is empty. Several errors that `ToActionResult()` or `ToResult()` joined into `detail` come back as one error. A 2xx response gives the value of `IDomainResult<T>` from its JSON body, or the default value when the body is empty, as for `204 NoContent`.
+
+```csharp
+using var response = await httpClient.GetAsync("invoices/1");
+IDomainResult<InvoiceResponseDto> invoice = await response.ToDomainResultAsync<InvoiceResponseDto>();
 ```
 
 ## Custom Problem Details output

@@ -3,6 +3,7 @@
 	<PropertyGroup>
 		<Description>Converts a IDomainResult-based object (returned from the Domain Layer) to various ActionResult-based types providing 20+ static extension methods.
 To be used in Web API projects to accompany 'DomainResult.Common' package used in the Domain Layer.
+Converts an HttpResponseMessage of a remote API back to a IDomainResult-based object.
 		</Description>
 
 		<!-- Can't target .NET Standard as the Microsoft.AspNetCore.XXX dependency is .NET Core specific. Hence target each main version independently. -->
