@@ -78,6 +78,8 @@ public class HttpResponseToDomainResultTests
 	[InlineData("""{ "title": "T" }""", "application/json", new[] { "T" })]
 	[InlineData("""{ "title": "T", "errors": [ { "detail": "1", "pointer": "#/name" } ] }""", "application/problem+json", new[] { "T" })]
 	[InlineData("""{ "title": "T", "errors": {} }""", "application/problem+json", new[] { "T" })]
+	[InlineData("""{ "title": "T", "errors": { "name": "1" } }""", "application/problem+json", new[] { "T" })]
+	[InlineData("""{ "title": "T", "errors": { "name": [ 1 ] } }""", "application/problem+json", new[] { "T" })]
 	public async Task ToDomainResultAsync_ProblemDetailsBody_ReturnsErrorFromBody(string body, string mediaType, string[] expectedErrors)
 	{
 		// GIVEN a 404 response with the body and the content type
