@@ -31,6 +31,7 @@ Two tiny NuGet packages for applying the _Result Pattern_ to [ASP.NET Web API](h
     - [Example (custom response for IActionResult)](#example-custom-response-for-iactionresult)
     - [Example (custom response for IResult)](#example-custom-response-for-iresult)
   - [Custom error handling](#custom-error-handling)
+  - [App-wide customisation](#app-wide-customisation)
 - [Alternative solutions](#alternative-solutions)
   - [Why not FluentResults?](#why-not-fluentresults)
   - [Why not Hellang's ProblemDetails?](#why-not-hellangs-problemdetails)
@@ -318,7 +319,7 @@ var (invoice, details) = await response.ToDomainResultAsync<InvoiceResponseDto>(
 
 ## Custom Problem Details output
 
-There is a way to tune the Problem Details output case-by-case.
+There are ways to tune the Problem Details output, case-by-case or for the whole app.
 
 ### Custom response for 2xx HTTP codes
 
@@ -433,12 +434,26 @@ app.MapGet("/",
 ```
 
 Both conversions set `type` to the RFC link that ASP.NET Core has for the HTTP code, unless the `errorAction` sets it.
-Both conversions also apply the `AddProblemDetails()` customisation, each in its own way:
 
-- The `IActionResult` conversion builds the response with the MVC `ProblemDetailsFactory`, as `ControllerBase.Problem()` does.
-  So the response always has `traceId`. A custom `IProblemDetailsWriter` does not apply, as for `ControllerBase.Problem()`.
-- If the app calls `AddProblemDetails()`, the `IResult` conversion writes the response with the `IProblemDetailsService`.
-  So a custom `IProblemDetailsWriter` applies. The response has `traceId` only with `AddProblemDetails()` on .NET 9 or later.
+### App-wide customisation
+
+Both conversions apply the `AddProblemDetails()` customisation to every error response. For example, to put the request in `instance`:
+
+```csharp
+builder.Services.AddProblemDetails(options =>
+    options.CustomizeProblemDetails = context =>
+        context.ProblemDetails.Instance = $"{context.HttpContext.Request.Method} {context.HttpContext.Request.Path}");
+```
+
+The customisation runs after the `errorAction`. If both set a field, the value of the customisation wins.
+
+The `IActionResult` conversion builds the response with the MVC `ProblemDetailsFactory`, as `ControllerBase.Problem()` does.
+The `IResult` conversion writes it with the `IProblemDetailsService`. So the two responses differ in two details:
+
+|                                | `IActionResult` conversion                       | `IResult` conversion                               |
+|--------------------------------|--------------------------------------------------|----------------------------------------------------|
+| `traceId`                      | Always                                           | Only with `AddProblemDetails()` on .NET 9 or later |
+| Custom `IProblemDetailsWriter` | Does not apply, as for `ControllerBase.Problem()` | Applies                                            |
 
 ## Alternative solutions
 
