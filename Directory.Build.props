@@ -2,6 +2,8 @@
 	 <PropertyGroup>
 		<LangVersion>latest</LangVersion>
 		<Nullable>enable</Nullable>
+		<!-- Fail the build on a nullable reference type warning -->
+		<WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
 		<Features>strict</Features>
         <ImplicitUsings>enable</ImplicitUsings>
 
