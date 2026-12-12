@@ -84,13 +84,13 @@ public class To_200_OkResult_DomainResult_Tests
 	#endregion // Test of successful 'Task<IDomainResult<TValue>>' response conversion
 
 	private static IEnumerable<object[]> GetTestCases(bool wrapInTask)
-		=> new List<object[]> 
-			{ 
+		=>
+			[
 				GetTestCase(10,  wrapInTask),
 				GetTestCase(0,   wrapInTask),			// A default value is a value
 				GetTestCase("1", wrapInTask),
 				GetTestCase(new TestDto("1"), wrapInTask)
-			};
+			];
 
 	private static object[] GetTestCase<T>(T domainValue, bool wrapInTask)
 		=> wrapInTask

@@ -56,42 +56,42 @@ public class IDomainResult_Value_Tests
 		}
 	}
 
-	private static readonly IEnumerable<object[]> testCasesWithValue = new List<object[]>
-	{
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult.Success(10)),  DomainOperationStatus.Success, new string[0] },
+	private static readonly IEnumerable<object[]> testCasesWithValue =
+	[
+		[(Func<IDomainResult<int>>)(() => DomainResult.Success(10)),  DomainOperationStatus.Success, new string[0]],
 
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult.NotFound<int>("1")), DomainOperationStatus.NotFound, new [] { "1" } },
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult.NotFound<int>(new[] { "1", "2" })), DomainOperationStatus.NotFound, new [] { "1", "2" } },
+		[(Func<IDomainResult<int>>)(() => DomainResult.NotFound<int>("1")), DomainOperationStatus.NotFound, new [] { "1" }],
+		[(Func<IDomainResult<int>>)(() => DomainResult.NotFound<int>(["1", "2"])), DomainOperationStatus.NotFound, new [] { "1", "2" }],
 
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult.Unauthorized<int>("1")), DomainOperationStatus.Unauthorized, new [] { "1" } },
+		[(Func<IDomainResult<int>>)(() => DomainResult.Unauthorized<int>("1")), DomainOperationStatus.Unauthorized, new [] { "1" }],
 
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult.Conflict<int>("1")), DomainOperationStatus.Conflict, new [] { "1" } },
+		[(Func<IDomainResult<int>>)(() => DomainResult.Conflict<int>("1")), DomainOperationStatus.Conflict, new [] { "1" }],
 
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult.ContentTooLarge<int>("1")), DomainOperationStatus.ContentTooLarge, new [] { "1" } },
+		[(Func<IDomainResult<int>>)(() => DomainResult.ContentTooLarge<int>("1")), DomainOperationStatus.ContentTooLarge, new [] { "1" }],
 
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult.Failed<int>("1")), DomainOperationStatus.Failed, new[] { "1" } },
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult.Failed<int>(new[] { "1", "2" })), DomainOperationStatus.Failed, new[] { "1", "2" } },
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult.Failed<int>(new[] { new ValidationResult("1") })), DomainOperationStatus.Failed, new[] { "1" } },
+		[(Func<IDomainResult<int>>)(() => DomainResult.Failed<int>("1")), DomainOperationStatus.Failed, new[] { "1" }],
+		[(Func<IDomainResult<int>>)(() => DomainResult.Failed<int>(["1", "2"])), DomainOperationStatus.Failed, new[] { "1", "2" }],
+		[(Func<IDomainResult<int>>)(() => DomainResult.Failed<int>([new ValidationResult("1")])), DomainOperationStatus.Failed, new[] { "1" }],
 
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult.CriticalDependencyError<int>("1")), DomainOperationStatus.CriticalDependencyError, new [] { "1" } },
+		[(Func<IDomainResult<int>>)(() => DomainResult.CriticalDependencyError<int>("1")), DomainOperationStatus.CriticalDependencyError, new [] { "1" }],
 
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult<int>.Success(10)),  DomainOperationStatus.Success, new string[0] },
+		[(Func<IDomainResult<int>>)(() => DomainResult<int>.Success(10)),  DomainOperationStatus.Success, new string[0]],
 
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult<int>.NotFound("1")), DomainOperationStatus.NotFound, new [] { "1" } },
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult<int>.NotFound(new[] { "1", "2" })), DomainOperationStatus.NotFound, new [] { "1", "2" } },
+		[(Func<IDomainResult<int>>)(() => DomainResult<int>.NotFound("1")), DomainOperationStatus.NotFound, new [] { "1" }],
+		[(Func<IDomainResult<int>>)(() => DomainResult<int>.NotFound(["1", "2"])), DomainOperationStatus.NotFound, new [] { "1", "2" }],
 
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult<int>.Unauthorized("1")), DomainOperationStatus.Unauthorized, new [] { "1" } },
+		[(Func<IDomainResult<int>>)(() => DomainResult<int>.Unauthorized("1")), DomainOperationStatus.Unauthorized, new [] { "1" }],
 
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult<int>.Conflict("1")), DomainOperationStatus.Conflict, new [] { "1" } },
+		[(Func<IDomainResult<int>>)(() => DomainResult<int>.Conflict("1")), DomainOperationStatus.Conflict, new [] { "1" }],
 
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult<int>.ContentTooLarge("1")), DomainOperationStatus.ContentTooLarge, new [] { "1" } },
+		[(Func<IDomainResult<int>>)(() => DomainResult<int>.ContentTooLarge("1")), DomainOperationStatus.ContentTooLarge, new [] { "1" }],
 
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult<int>.Failed("1")), DomainOperationStatus.Failed, new[] { "1" } },
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult<int>.Failed(new[] { "1", "2" })), DomainOperationStatus.Failed, new[] { "1", "2" } },
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult<int>.Failed(new[] { new ValidationResult("1") })), DomainOperationStatus.Failed, new[] { "1" } },
+		[(Func<IDomainResult<int>>)(() => DomainResult<int>.Failed("1")), DomainOperationStatus.Failed, new[] { "1" }],
+		[(Func<IDomainResult<int>>)(() => DomainResult<int>.Failed(["1", "2"])), DomainOperationStatus.Failed, new[] { "1", "2" }],
+		[(Func<IDomainResult<int>>)(() => DomainResult<int>.Failed([new ValidationResult("1")])), DomainOperationStatus.Failed, new[] { "1" }],
 		
-		new object[] { (Func<IDomainResult<int>>)(() => DomainResult<int>.CriticalDependencyError("1")), DomainOperationStatus.CriticalDependencyError, new [] { "1" } }
-	};
+		[(Func<IDomainResult<int>>)(() => DomainResult<int>.CriticalDependencyError("1")), DomainOperationStatus.CriticalDependencyError, new [] { "1" }]
+	];
 	#endregion // Test of 'IDomainResult<TValue>' responses ---------------
 
 	#region Test of 'Task<IDomainResult<TValue>>' responses ---------------
@@ -121,41 +121,41 @@ public class IDomainResult_Value_Tests
 		}
 	}
 
-	private static readonly IEnumerable<object[]> testCasesWithValueWrappedInTask = new List<object[]>
-	{
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult.SuccessTask(10)), DomainOperationStatus.Success, new string[0] },
+	private static readonly IEnumerable<object[]> testCasesWithValueWrappedInTask =
+	[
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult.SuccessTask(10)), DomainOperationStatus.Success, new string[0]],
 
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult.NotFoundTask<int>("1")), DomainOperationStatus.NotFound, new [] { "1" } },
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult.NotFoundTask<int>(new [] { "1", "2" })), DomainOperationStatus.NotFound, new [] { "1", "2" } },
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult.NotFoundTask<int>("1")), DomainOperationStatus.NotFound, new [] { "1" }],
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult.NotFoundTask<int>(["1", "2"])), DomainOperationStatus.NotFound, new [] { "1", "2" }],
 
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult.UnauthorizedTask<int>("1")), DomainOperationStatus.Unauthorized, new [] { "1" } },
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult.UnauthorizedTask<int>("1")), DomainOperationStatus.Unauthorized, new [] { "1" }],
 
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult.ConflictTask<int>("1")), DomainOperationStatus.Conflict, new [] { "1" } },
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult.ConflictTask<int>("1")), DomainOperationStatus.Conflict, new [] { "1" }],
 
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult.ContentTooLargeTask<int>("1")), DomainOperationStatus.ContentTooLarge, new [] { "1" } },
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult.ContentTooLargeTask<int>("1")), DomainOperationStatus.ContentTooLarge, new [] { "1" }],
 
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult.FailedTask<int>("1")), DomainOperationStatus.Failed, new [] { "1" } },
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult.FailedTask<int>(new [] { "1", "2" })), DomainOperationStatus.Failed, new [] { "1", "2" } },
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult.FailedTask<int>(new[] { new ValidationResult("1") })), DomainOperationStatus.Failed, new [] { "1" } },
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult.FailedTask<int>("1")), DomainOperationStatus.Failed, new [] { "1" }],
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult.FailedTask<int>(["1", "2"])), DomainOperationStatus.Failed, new [] { "1", "2" }],
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult.FailedTask<int>([new ValidationResult("1")])), DomainOperationStatus.Failed, new [] { "1" }],
 
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult.CriticalDependencyErrorTask<int>("1")), DomainOperationStatus.CriticalDependencyError, new [] { "1" } },
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult.CriticalDependencyErrorTask<int>("1")), DomainOperationStatus.CriticalDependencyError, new [] { "1" }],
 
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.SuccessTask(10)), DomainOperationStatus.Success, new string[0] },
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.SuccessTask(10)), DomainOperationStatus.Success, new string[0]],
 
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.NotFoundTask("1")), DomainOperationStatus.NotFound, new [] { "1" } },
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.NotFoundTask(new [] { "1", "2" })), DomainOperationStatus.NotFound, new [] { "1", "2" } },
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.NotFoundTask("1")), DomainOperationStatus.NotFound, new [] { "1" }],
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.NotFoundTask(["1", "2"])), DomainOperationStatus.NotFound, new [] { "1", "2" }],
 
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.UnauthorizedTask("1")), DomainOperationStatus.Unauthorized, new [] { "1" } },
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.UnauthorizedTask("1")), DomainOperationStatus.Unauthorized, new [] { "1" }],
 
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.ConflictTask("1")), DomainOperationStatus.Conflict, new [] { "1" } },
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.ConflictTask("1")), DomainOperationStatus.Conflict, new [] { "1" }],
 
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.ContentTooLargeTask("1")), DomainOperationStatus.ContentTooLarge, new [] { "1" } },
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.ContentTooLargeTask("1")), DomainOperationStatus.ContentTooLarge, new [] { "1" }],
 
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.FailedTask("1")), DomainOperationStatus.Failed, new [] { "1" } },
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.FailedTask(new [] { "1", "2" })), DomainOperationStatus.Failed, new [] { "1", "2" } },
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.FailedTask(new[] { new ValidationResult("1") })), DomainOperationStatus.Failed, new [] { "1" } },
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.FailedTask("1")), DomainOperationStatus.Failed, new [] { "1" }],
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.FailedTask(["1", "2"])), DomainOperationStatus.Failed, new [] { "1", "2" }],
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.FailedTask([new ValidationResult("1")])), DomainOperationStatus.Failed, new [] { "1" }],
 		
-		new object[] { (Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.CriticalDependencyErrorTask("1")), DomainOperationStatus.CriticalDependencyError, new [] { "1" } }
-	};
+		[(Func<Task<IDomainResult<int>>>)(() => DomainResult<int>.CriticalDependencyErrorTask("1")), DomainOperationStatus.CriticalDependencyError, new [] { "1" }]
+	];
 	#endregion // Test of 'Task<IDomainResult<TValue>>' responses ---------
 }

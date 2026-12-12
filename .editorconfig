@@ -22,6 +22,13 @@ csharp_style_var_for_built_in_types=true:suggestion
 csharp_style_var_when_type_is_apparent=true:suggestion
 csharp_preferred_modifier_order=public, private, protected, internal, new, abstract, virtual, sealed, override, static, readonly, extern, unsafe, volatile, async:suggestion
 csharp_preserve_single_line_blocks=true
+# Collection expressions ('[1, 2]' rather than 'new[] { 1, 2 }'). The build reports them, as Directory.Build.props sets EnforceCodeStyleInBuild
+dotnet_style_prefer_collection_expression = when_types_loosely_match:warning
+dotnet_diagnostic.IDE0028.severity = warning
+dotnet_diagnostic.IDE0300.severity = warning
+dotnet_diagnostic.IDE0301.severity = warning
+# Keep 'x.ToArray()' and 'x.ToList()' rather than '[.. x]'
+dotnet_diagnostic.IDE0305.severity = suggestion
 ## Definitions
 dotnet_naming_style.lower_camel_case_style.capitalization=camel_case
 dotnet_naming_style.upper_camel_case_style.capitalization=pascal_case

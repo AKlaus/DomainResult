@@ -45,13 +45,13 @@ public class To_200_OkResult_TupleValue_Tests
 		res.AssertOkObjectResultTypeAndValue(value);
 	}
 
-	public static readonly IEnumerable<object[]> SuccessfulTestCases = new List<object[]>
-	{
-		new object[] { (10,  IDomainResult.Success()) },
-		new object[] { (0,   IDomainResult.Success()) },	// A default value is a value
-		new object[] { ("1", IDomainResult.Success()) },
-		new object[] { (new TestDto("1"), IDomainResult.Success()) }
-	};
+	public static readonly IEnumerable<object[]> SuccessfulTestCases =
+	[
+		[(10,  IDomainResult.Success())],
+		[(0,   IDomainResult.Success())],	// A default value is a value
+		[("1", IDomainResult.Success())],
+		[(new TestDto("1"), IDomainResult.Success())]
+	];
 	#endregion // Test of successful '(TValue, IDomainResult)' response conversion ------------
 
 	#region Test of successful 'Task<(TValue, IDomainResult)>' response conversion ------------
@@ -89,13 +89,13 @@ public class To_200_OkResult_TupleValue_Tests
 		res.AssertOkObjectResultTypeAndValue(value);
 	}
 
-	public static readonly IEnumerable<object[]> SuccessfulTaskTestCases = new List<object[]>
-	{
-		new object[] { Task.FromResult((10,  IDomainResult.Success())) },
-		new object[] { Task.FromResult((0,   IDomainResult.Success())) },	// A default value is a value
-		new object[] { Task.FromResult(("1", IDomainResult.Success())) },
-		new object[] { Task.FromResult((new TestDto("1"), IDomainResult.Success())) }
-	};
+	public static readonly IEnumerable<object[]> SuccessfulTaskTestCases =
+	[
+		[Task.FromResult((10,  IDomainResult.Success()))],
+		[Task.FromResult((0,   IDomainResult.Success()))],	// A default value is a value
+		[Task.FromResult(("1", IDomainResult.Success()))],
+		[Task.FromResult((new TestDto("1"), IDomainResult.Success()))]
+	];
 	#endregion // Test of successful 'Task<(TValue, IDomainResult)>' response conversion ------
 }
 
