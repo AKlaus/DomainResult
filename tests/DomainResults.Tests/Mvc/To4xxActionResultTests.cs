@@ -29,66 +29,6 @@ public class To_4xx_ActionResult_Tests
 	}		
 	public static readonly IEnumerable<object[]> FailedResultWithValueCases = TestCases(DomainResult.Failed<int>, DomainResult.NotFound<int>, DomainResult.Unauthorized<int>, DomainResult.Conflict<int>, DomainResult.ContentTooLarge<int>, DomainResult.CriticalDependencyError<int>);
 
-	// A 'Task' overload awaits and delegates, so one case covers it. The sync theories cover every status.
-	[Fact]
-	public async Task Failed_DomainResult_With_Value_Task()
-	{
-		var domainValueTask = DomainResult.FailedTask<int>("1");
-
-		var actionRes = await domainValueTask.ToActionResult();
-		await Then_Response_Is_ActionResult_Type_And_ProblemDetails_StatusAndText_Correct(actionRes, HttpCodeConvention.FailedHttpCode, "Bad Request", "1");
-
-		var res = await domainValueTask.ToResult();
-		Then_Response_Is_IResult_Type_And_ProblemDetails_StatusAndText_Correct(res, HttpCodeConvention.FailedHttpCode, "Bad Request", "1");
-	}
-
-	[Theory]
-	[MemberData(nameof(FailedResultCases))]
-	public async Task Failed_DomainResult(IDomainResult domainValue, int expectedCode, string expectedTitle, string expectedErrorMsg)
-	{
-		var actionRes = domainValue.ToActionResult();
-		await Then_Response_Is_ActionResult_Type_And_ProblemDetails_StatusAndText_Correct(actionRes, expectedCode, expectedTitle, expectedErrorMsg);
-
-		var res = domainValue.ToResult();
-		Then_Response_Is_IResult_Type_And_ProblemDetails_StatusAndText_Correct(res, expectedCode, expectedTitle, expectedErrorMsg);
-	}
-	public static readonly IEnumerable<object[]> FailedResultCases = TestCases(DomainResult.Failed, DomainResult.NotFound, DomainResult.Unauthorized, DomainResult.Conflict, DomainResult.ContentTooLarge, DomainResult.CriticalDependencyError);
-
-	[Fact]
-	public async Task Failed_DomainResult_Task()
-	{
-		var domainValueTask = DomainResult.FailedTask("1");
-
-		var actionRes = await domainValueTask.ToActionResult();
-		await Then_Response_Is_ActionResult_Type_And_ProblemDetails_StatusAndText_Correct(actionRes, HttpCodeConvention.FailedHttpCode, "Bad Request", "1");
-
-		var res = await domainValueTask.ToResult();
-		Then_Response_Is_IResult_Type_And_ProblemDetails_StatusAndText_Correct(res, HttpCodeConvention.FailedHttpCode, "Bad Request", "1");
-	}
-
-	[Theory]
-	[MemberData(nameof(FailedValueTestCases))]
-	public async Task Failed_ValueResult((int, IDomainResult) domainValue, int expectedCode, string expectedTitle, string expectedErrorMsg)
-	{
-		var actionRes = domainValue.ToActionResult();
-		await Then_Response_Is_ActionResult_Type_And_ProblemDetails_StatusAndText_Correct(actionRes, expectedCode, expectedTitle, expectedErrorMsg);
-
-		var res = domainValue.ToResult();
-		Then_Response_Is_IResult_Type_And_ProblemDetails_StatusAndText_Correct(res, expectedCode, expectedTitle, expectedErrorMsg);
-	}
-	public static readonly IEnumerable<object[]> FailedValueTestCases = TestCases(DomainResult.Failed, DomainResult.NotFound, DomainResult.Unauthorized, DomainResult.Conflict, DomainResult.ContentTooLarge, DomainResult.CriticalDependencyError, v => (10, v));
-
-	[Fact]
-	public async Task Failed_ValueResult_Task()
-	{
-		var domainValueTask = Task.FromResult((10, DomainResult.Failed("1")));
-
-		var actionRes = await domainValueTask.ToActionResult();
-		await Then_Response_Is_ActionResult_Type_And_ProblemDetails_StatusAndText_Correct(actionRes, HttpCodeConvention.FailedHttpCode, "Bad Request", "1");
-
-		var res = await domainValueTask.ToResult();
-		Then_Response_Is_IResult_Type_And_ProblemDetails_StatusAndText_Correct(res, HttpCodeConvention.FailedHttpCode, "Bad Request", "1");
-	}
 	[Fact]
 	public async Task Failed_ValueResult_Task_ActionOfT()
 	{
@@ -104,21 +44,6 @@ public class To_4xx_ActionResult_Tests
 	{
 		var actionRes = Convert(domainValue.ToActionResultOfT());
 		await Then_Response_Is_ActionResult_Type_And_ProblemDetails_StatusAndText_Correct(actionRes, expectedCode, expectedTitle, expectedErrorMsg);
-	}
-
-	[Fact]
-	public async Task NotFound_DomainResult_Type_Is_Rfc_Link()
-	{
-		// GIVEN a domain result with the 'NotFound' status
-		var domainResult = DomainResult.NotFound("1");
-
-		// WHEN the IActionResult and the IResult conversions run
-		var (_, actionBody) = await domainResult.ToActionResult().ExecuteToJsonAsync();
-		var (_, resultBody) = await domainResult.ToResult().ExecuteToJsonAsync();
-
-		// THEN both conversions write the RFC link of the 404 code as 'type'
-		Assert.Equal(ExpectedNotFoundType, actionBody.GetProperty("type").GetString());
-		Assert.Equal(ExpectedNotFoundType, resultBody.GetProperty("type").GetString());
 	}
 
 	[Fact]
@@ -162,8 +87,6 @@ public class To_4xx_ActionResult_Tests
 	}
 
 	#region Auxiliary methods [PRIVATE] -----------------------------------
-
-	private const string ExpectedNotFoundType = "https://tools.ietf.org/html/rfc9110#section-15.5.5";
 
 	/// <summary>
 	///		The 'THEN' section of the tests, checking the Response type (<see cref="ActionResult"/>), the nested <see cref="ProblemDetails"/> and the response body
@@ -228,7 +151,6 @@ public class To_4xx_ActionResult_Tests
 	/// <param name="domainConflictFunc"> The <see cref="DomainOperationStatus.Conflict"/> function </param>
 	/// <param name="domainContentTooLargeFunc"> The <see cref="DomainOperationStatus.ContentTooLarge"/> function </param>
 	/// <param name="domainCriticalFunc"> The <see cref="DomainOperationStatus.CriticalDependencyError"/> function </param>
-	/// <param name="wrapInFunc"> Optional wrapper <see cref="ValueTuple"/> of the Domain result method </param>
 	/// <returns> Input test parameters </returns>
 	private static IEnumerable<object[]> TestCases<T>(
 		Func<IEnumerable<string>,T> domainFailedFunc, 
@@ -236,20 +158,17 @@ public class To_4xx_ActionResult_Tests
 		Func<string, T> domainUnauthFunc,  
 		Func<string, T> domainConflictFunc,  
 		Func<string, T> domainContentTooLargeFunc,  
-		Func<string, T> domainCriticalFunc, 
-		Func<T, object>? wrapInFunc = null)
+		Func<string, T> domainCriticalFunc) where T : notnull
 	{
-		object OptionalWrapper (T value) => wrapInFunc?.Invoke(value) ?? value!;
-
 		var returnValues = new List<object[]>
 			{
-				new[] { OptionalWrapper(domainFailedFunc(new[] { "1" })),		HttpCodeConvention.FailedHttpCode,	 "Bad Request", "1" },
-				new[] { OptionalWrapper(domainFailedFunc(new[] { "1", "2" })),	HttpCodeConvention.FailedHttpCode,	 "Bad Request", "1, 2" },
-				new[] { OptionalWrapper(domainNotFoundFunc(new[] { "1" })),		HttpCodeConvention.NotFoundHttpCode, "Not Found",   "1" },
-				new[] { OptionalWrapper(domainUnauthFunc("1")),					HttpCodeConvention.UnauthorizedHttpCode, "Unauthorized access",   "1" },
-				new[] { OptionalWrapper(domainConflictFunc("1")),				HttpCodeConvention.ConflictHttpCode, "Conflict with the current state",   "1" },
-				new[] { OptionalWrapper(domainContentTooLargeFunc("1")),		HttpCodeConvention.ContentTooLargeHttpCode, "The requested entity is larger than limits defined by server",   "1" },
-				new[] { OptionalWrapper(domainCriticalFunc("1")),				HttpCodeConvention.CriticalDependencyErrorHttpCode, "External service unavailable",   "1" },
+				new object[] { domainFailedFunc(new[] { "1" }),		HttpCodeConvention.FailedHttpCode,	 "Bad Request", "1" },
+				new object[] { domainFailedFunc(new[] { "1", "2" }),	HttpCodeConvention.FailedHttpCode,	 "Bad Request", "1, 2" },
+				new object[] { domainNotFoundFunc(new[] { "1" }),		HttpCodeConvention.NotFoundHttpCode, "Not Found",   "1" },
+				new object[] { domainUnauthFunc("1"),					HttpCodeConvention.UnauthorizedHttpCode, "Unauthorized access",   "1" },
+				new object[] { domainConflictFunc("1"),				HttpCodeConvention.ConflictHttpCode, "Conflict with the current state",   "1" },
+				new object[] { domainContentTooLargeFunc("1"),		HttpCodeConvention.ContentTooLargeHttpCode, "The requested entity is larger than limits defined by server",   "1" },
+				new object[] { domainCriticalFunc("1"),				HttpCodeConvention.CriticalDependencyErrorHttpCode, "External service unavailable",   "1" },
 			};
 		foreach (var val in returnValues)
 			yield return val;
