@@ -29,6 +29,8 @@ public class To_4xx_ActionResult_Tests
 	}		
 	public static readonly IEnumerable<object[]> FailedResultWithValueCases = TestCases(DomainResult.Failed<int>, DomainResult.NotFound<int>, DomainResult.Unauthorized<int>, DomainResult.Conflict<int>, DomainResult.ContentTooLarge<int>, DomainResult.CriticalDependencyError<int>);
 
+	// The shape theories in 'To4xxResultWithCustomErrorActionTests' cover the other 'ToActionResult' and 'ToResult' shapes.
+	// No other failure case calls 'Task<(V, R)>.ToActionResultOfT()'.
 	[Fact]
 	public async Task Failed_ValueResult_Task_ActionOfT()
 	{
