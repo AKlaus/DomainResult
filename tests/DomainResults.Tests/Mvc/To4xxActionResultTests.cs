@@ -162,13 +162,13 @@ public class To_4xx_ActionResult_Tests
 	{
 		var returnValues = new List<object[]>
 			{
-				new object[] { domainFailedFunc(new[] { "1" }),		HttpCodeConvention.FailedHttpCode,	 "Bad Request", "1" },
-				new object[] { domainFailedFunc(new[] { "1", "2" }),	HttpCodeConvention.FailedHttpCode,	 "Bad Request", "1, 2" },
-				new object[] { domainNotFoundFunc(new[] { "1" }),		HttpCodeConvention.NotFoundHttpCode, "Not Found",   "1" },
-				new object[] { domainUnauthFunc("1"),					HttpCodeConvention.UnauthorizedHttpCode, "Unauthorized access",   "1" },
-				new object[] { domainConflictFunc("1"),				HttpCodeConvention.ConflictHttpCode, "Conflict with the current state",   "1" },
-				new object[] { domainContentTooLargeFunc("1"),		HttpCodeConvention.ContentTooLargeHttpCode, "The requested entity is larger than limits defined by server",   "1" },
-				new object[] { domainCriticalFunc("1"),				HttpCodeConvention.CriticalDependencyErrorHttpCode, "External service unavailable",   "1" },
+				new object[] { domainFailedFunc(["1"]),			HttpCodeConvention.FailedHttpCode,	 "Bad Request", "1" },
+				new object[] { domainFailedFunc(["1", "2"]),	HttpCodeConvention.FailedHttpCode,	 "Bad Request", "1, 2" },
+				new object[] { domainNotFoundFunc(["1"]),		HttpCodeConvention.NotFoundHttpCode, "Not Found",   "1" },
+				new object[] { domainUnauthFunc("1"),			HttpCodeConvention.UnauthorizedHttpCode, "Unauthorized access",   "1" },
+				new object[] { domainConflictFunc("1"),			HttpCodeConvention.ConflictHttpCode, "Conflict with the current state",   "1" },
+				new object[] { domainContentTooLargeFunc("1"),	HttpCodeConvention.ContentTooLargeHttpCode, "The requested entity is larger than limits defined by server",   "1" },
+				new object[] { domainCriticalFunc("1"),			HttpCodeConvention.CriticalDependencyErrorHttpCode, "External service unavailable",   "1" },
 			};
 		foreach (var val in returnValues)
 			yield return val;
