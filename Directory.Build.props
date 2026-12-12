@@ -9,5 +9,8 @@
 		<Copyright>Copyright Alex Klaus</Copyright>
 
     	<NoWarn>$(NoWarn);CS1591</NoWarn>
+
+		<!-- Report the code style rules of .editorconfig with a 'warning' severity in the build -->
+		<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
 	</PropertyGroup>
 </Project>

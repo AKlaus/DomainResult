@@ -36,7 +36,7 @@ public partial class DomainResult : IDomainResult, IValidationErrorsProvider
 	/// </summary>
 	/// <param name="status"> The state </param>
 	/// <param name="error"> Optional custom error messages </param>
-	protected DomainResult(DomainOperationStatus status, string? error)	: this(status, !string.IsNullOrEmpty(error) ? new[] { error } : Array.Empty<string>()) { }
+	protected DomainResult(DomainOperationStatus status, string? error)	: this(status, !string.IsNullOrEmpty(error) ? [error] : []) { }
 	/// <summary>
 	///		Creates a new instance with a faulty status and error messages
 	/// </summary>
@@ -187,7 +187,7 @@ public partial class DomainResult : IDomainResult, IValidationErrorsProvider
 
 	private static IReadOnlyDictionary<string, IReadOnlyCollection<string>> ToValidationErrors(IEnumerable<ValidationResult> validationResults)
 		=> ToReadOnly(from result in validationResults
-		              from member in result.MemberNames?.Any() == true ? result.MemberNames : new[] { string.Empty }
+		              from member in result.MemberNames?.Any() == true ? result.MemberNames : [string.Empty]
 		              group result.ErrorMessage ?? string.Empty by member ?? string.Empty,
 		              messages => messages.Key,
 		              messages => messages);
