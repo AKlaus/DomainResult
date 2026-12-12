@@ -437,7 +437,7 @@ Both conversions also apply the `AddProblemDetails()` customisation, each in its
 
 - The `IActionResult` conversion builds the response with the MVC `ProblemDetailsFactory`, as `ControllerBase.Problem()` does.
   So the response always has `traceId`. A custom `IProblemDetailsWriter` does not apply, as for `ControllerBase.Problem()`.
-- The `IResult` conversion writes the response with the `IProblemDetailsService`, if the app calls `AddProblemDetails()`.
+- If the app calls `AddProblemDetails()`, the `IResult` conversion writes the response with the `IProblemDetailsService`.
   So a custom `IProblemDetailsWriter` applies. The response has `traceId` only with `AddProblemDetails()` on .NET 9 or later.
 
 ## Alternative solutions
