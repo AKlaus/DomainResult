@@ -448,12 +448,13 @@ builder.Services.AddProblemDetails(options =>
 The customisation runs after the `errorAction`. If both set a field, the value of the customisation wins.
 
 The `IActionResult` conversion builds the response with the MVC `ProblemDetailsFactory`, as `ControllerBase.Problem()` does.
-The `IResult` conversion writes it with the `IProblemDetailsService`. So the two responses differ in two details:
+The `IResult` conversion writes it with the `IProblemDetailsService`. So the two responses differ in three details:
 
-|                                | `IActionResult` conversion                       | `IResult` conversion                               |
-|--------------------------------|--------------------------------------------------|----------------------------------------------------|
-| `traceId`                      | Always                                           | Only with `AddProblemDetails()` on .NET 9 or later |
-| Custom `IProblemDetailsWriter` | Does not apply, as for `ControllerBase.Problem()` | Applies                                            |
+|                                                                       | `IActionResult` conversion                        | `IResult` conversion                               |
+|-----------------------------------------------------------------------|---------------------------------------------------|----------------------------------------------------|
+| `traceId`                                                             | Always                                            | Only with `AddProblemDetails()` on .NET 9 or later |
+| Custom `IProblemDetailsWriter`                                        | Does not apply, as for `ControllerBase.Problem()` | Applies                                            |
+| The customisation reads the `errorAction` extensions and the `errors` | No                                                | Yes                                                |
 
 ## Alternative solutions
 
