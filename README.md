@@ -31,6 +31,7 @@ Two tiny NuGet packages for applying the _Result Pattern_ to [ASP.NET Web API](h
     - [Example (custom response for IActionResult)](#example-custom-response-for-iactionresult)
     - [Example (custom response for IResult)](#example-custom-response-for-iresult)
   - [Custom error handling](#custom-error-handling)
+  - [App-wide customisation](#app-wide-customisation)
 - [Alternative solutions](#alternative-solutions)
   - [Why not FluentResults?](#why-not-fluentresults)
   - [Why not Hellang's ProblemDetails?](#why-not-hellangs-problemdetails)
@@ -318,7 +319,7 @@ var (invoice, details) = await response.ToDomainResultAsync<InvoiceResponseDto>(
 
 ## Custom Problem Details output
 
-There is a way to tune the Problem Details output case-by-case.
+There are ways to tune the Problem Details output, case-by-case or for the whole app.
 
 ### Custom response for 2xx HTTP codes
 
@@ -433,8 +434,27 @@ app.MapGet("/",
 ```
 
 Both conversions set `type` to the RFC link that ASP.NET Core has for the HTTP code, unless the `errorAction` sets it.
+
+### App-wide customisation
+
+Both conversions apply the `AddProblemDetails()` customisation to every error response. For example, to put the request in `instance`:
+
+```csharp
+builder.Services.AddProblemDetails(options =>
+    options.CustomizeProblemDetails = context =>
+        context.ProblemDetails.Instance = $"{context.HttpContext.Request.Method} {context.HttpContext.Request.Path}");
+```
+
+The customisation runs after the `errorAction`. If both set a field, the value of the customisation wins.
+
 The `IActionResult` conversion builds the response with the MVC `ProblemDetailsFactory`, as `ControllerBase.Problem()` does.
-So the response also has `traceId` and the `AddProblemDetails()` customisation.
+The `IResult` conversion writes it with the `IProblemDetailsService`. So the two responses differ in three details:
+
+|                                                                       | `IActionResult` conversion                        | `IResult` conversion                               |
+|-----------------------------------------------------------------------|---------------------------------------------------|----------------------------------------------------|
+| `traceId`                                                             | Always                                            | Only with `AddProblemDetails()` on .NET 9 or later |
+| Custom `IProblemDetailsWriter`                                        | Does not apply, as for `ControllerBase.Problem()` | Applies                                            |
+| The customisation reads the `errorAction` extensions and the `errors` | No                                                | Yes                                                |
 
 ## Alternative solutions
 

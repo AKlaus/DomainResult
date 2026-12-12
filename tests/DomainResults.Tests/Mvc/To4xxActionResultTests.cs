@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Diagnostics.CodeAnalysis;
 
 using DomainResults.Common;
@@ -29,66 +30,8 @@ public class To_4xx_ActionResult_Tests
 	}		
 	public static readonly IEnumerable<object[]> FailedResultWithValueCases = TestCases(DomainResult.Failed<int>, DomainResult.NotFound<int>, DomainResult.Unauthorized<int>, DomainResult.Conflict<int>, DomainResult.ContentTooLarge<int>, DomainResult.CriticalDependencyError<int>);
 
-	// A 'Task' overload awaits and delegates, so one case covers it. The sync theories cover every status.
-	[Fact]
-	public async Task Failed_DomainResult_With_Value_Task()
-	{
-		var domainValueTask = DomainResult.FailedTask<int>("1");
-
-		var actionRes = await domainValueTask.ToActionResult();
-		await Then_Response_Is_ActionResult_Type_And_ProblemDetails_StatusAndText_Correct(actionRes, HttpCodeConvention.FailedHttpCode, "Bad Request", "1");
-
-		var res = await domainValueTask.ToResult();
-		Then_Response_Is_IResult_Type_And_ProblemDetails_StatusAndText_Correct(res, HttpCodeConvention.FailedHttpCode, "Bad Request", "1");
-	}
-
-	[Theory]
-	[MemberData(nameof(FailedResultCases))]
-	public async Task Failed_DomainResult(IDomainResult domainValue, int expectedCode, string expectedTitle, string expectedErrorMsg)
-	{
-		var actionRes = domainValue.ToActionResult();
-		await Then_Response_Is_ActionResult_Type_And_ProblemDetails_StatusAndText_Correct(actionRes, expectedCode, expectedTitle, expectedErrorMsg);
-
-		var res = domainValue.ToResult();
-		Then_Response_Is_IResult_Type_And_ProblemDetails_StatusAndText_Correct(res, expectedCode, expectedTitle, expectedErrorMsg);
-	}
-	public static readonly IEnumerable<object[]> FailedResultCases = TestCases(DomainResult.Failed, DomainResult.NotFound, DomainResult.Unauthorized, DomainResult.Conflict, DomainResult.ContentTooLarge, DomainResult.CriticalDependencyError);
-
-	[Fact]
-	public async Task Failed_DomainResult_Task()
-	{
-		var domainValueTask = DomainResult.FailedTask("1");
-
-		var actionRes = await domainValueTask.ToActionResult();
-		await Then_Response_Is_ActionResult_Type_And_ProblemDetails_StatusAndText_Correct(actionRes, HttpCodeConvention.FailedHttpCode, "Bad Request", "1");
-
-		var res = await domainValueTask.ToResult();
-		Then_Response_Is_IResult_Type_And_ProblemDetails_StatusAndText_Correct(res, HttpCodeConvention.FailedHttpCode, "Bad Request", "1");
-	}
-
-	[Theory]
-	[MemberData(nameof(FailedValueTestCases))]
-	public async Task Failed_ValueResult((int, IDomainResult) domainValue, int expectedCode, string expectedTitle, string expectedErrorMsg)
-	{
-		var actionRes = domainValue.ToActionResult();
-		await Then_Response_Is_ActionResult_Type_And_ProblemDetails_StatusAndText_Correct(actionRes, expectedCode, expectedTitle, expectedErrorMsg);
-
-		var res = domainValue.ToResult();
-		Then_Response_Is_IResult_Type_And_ProblemDetails_StatusAndText_Correct(res, expectedCode, expectedTitle, expectedErrorMsg);
-	}
-	public static readonly IEnumerable<object[]> FailedValueTestCases = TestCases(DomainResult.Failed, DomainResult.NotFound, DomainResult.Unauthorized, DomainResult.Conflict, DomainResult.ContentTooLarge, DomainResult.CriticalDependencyError, v => (10, v));
-
-	[Fact]
-	public async Task Failed_ValueResult_Task()
-	{
-		var domainValueTask = Task.FromResult((10, DomainResult.Failed("1")));
-
-		var actionRes = await domainValueTask.ToActionResult();
-		await Then_Response_Is_ActionResult_Type_And_ProblemDetails_StatusAndText_Correct(actionRes, HttpCodeConvention.FailedHttpCode, "Bad Request", "1");
-
-		var res = await domainValueTask.ToResult();
-		Then_Response_Is_IResult_Type_And_ProblemDetails_StatusAndText_Correct(res, HttpCodeConvention.FailedHttpCode, "Bad Request", "1");
-	}
+	// The shape theories in 'To4xxResultWithCustomErrorActionTests' cover the other 'ToActionResult' and 'ToResult' shapes.
+	// No other failure case calls 'Task<(V, R)>.ToActionResultOfT()'.
 	[Fact]
 	public async Task Failed_ValueResult_Task_ActionOfT()
 	{
@@ -107,37 +50,70 @@ public class To_4xx_ActionResult_Tests
 	}
 
 	[Fact]
-	public async Task NotFound_DomainResult_Type_Is_Rfc_Link()
-	{
-		// GIVEN a domain result with the 'NotFound' status
-		var domainResult = DomainResult.NotFound("1");
-
-		// WHEN the IActionResult and the IResult conversions run
-		var (_, actionBody) = await domainResult.ToActionResult().ExecuteToJsonAsync();
-		var (_, resultBody) = await domainResult.ToResult().ExecuteToJsonAsync();
-
-		// THEN both conversions write the RFC link of the 404 code as 'type'
-		Assert.Equal(ExpectedNotFoundType, actionBody.GetProperty("type").GetString());
-		Assert.Equal(ExpectedNotFoundType, resultBody.GetProperty("type").GetString());
-	}
-
-	[Fact]
 	public async Task Failed_DomainResult_With_ProblemDetails_Customisation()
 	{
 		// GIVEN 'AddProblemDetails()' with a customisation that adds an extension
 		var domainResult = DomainResult.NotFound("1");
 
-		// WHEN the IActionResult conversion runs
-		var (_, body) = await domainResult.ToActionResult()
-		                                  .ExecuteToJsonAsync(services => services.AddProblemDetails(o => o.CustomizeProblemDetails = c => c.ProblemDetails.Extensions["customised"] = true));
+		static void AddCustomisedProblemDetails(IServiceCollection services)
+			=> services.AddProblemDetails(o => o.CustomizeProblemDetails = c => c.ProblemDetails.Extensions["customised"] = true);
 
-		// THEN the body has the extension of the customisation
-		Assert.True(body.GetProperty("customised").GetBoolean());
+		// WHEN the IActionResult conversion runs with the ProblemDetailsFactory
+		var (_, actionBody) = await domainResult.ToActionResult().ExecuteToJsonAsync(AddCustomisedProblemDetails);
+		// and the IResult conversion runs with the IProblemDetailsService
+		var (_, resultBody) = await domainResult.ToResult().ExecuteToJsonAsync(AddCustomisedProblemDetails);
+
+		// THEN both bodies have the extension of the customisation
+		Assert.True(actionBody.GetProperty("customised").GetBoolean());
+		Assert.True(resultBody.GetProperty("customised").GetBoolean());
+	}
+
+	[Theory]
+	[MemberData(nameof(CustomisationReadCases))]
+	public async Task Failed_DomainResult_With_ProblemDetails_Customisation_That_Reads_Body(IDomainResult domainResult, Action<ProblemDetails, IDomainResult>? errorAction)
+	{
+		// GIVEN a customisation that records whether it reads the 'errorAction' extension or the 'errors'
+		static void AddReadingCustomisation(IServiceCollection services)
+			=> services.AddProblemDetails(o => o.CustomizeProblemDetails = c =>
+				c.ProblemDetails.Extensions["read"] = c.ProblemDetails.Extensions.ContainsKey("fromErrorAction")
+				                                     || c.ProblemDetails is HttpValidationProblemDetails { Errors.Count: > 0 });
+
+		// WHEN the IActionResult and the IResult conversions run
+		var (_, actionBody) = await domainResult.ToActionResult(errorAction).ExecuteToJsonAsync(AddReadingCustomisation);
+		var (_, resultBody) = await domainResult.ToResult(errorAction).ExecuteToJsonAsync(AddReadingCustomisation);
+
+		// THEN only the customisation of the IResult conversion reads them
+		Assert.False(actionBody.GetProperty("read").GetBoolean());
+		Assert.True(resultBody.GetProperty("read").GetBoolean());
+	}
+	public static readonly TheoryData<IDomainResult, Action<ProblemDetails, IDomainResult>?> CustomisationReadCases = new()
+		{
+			{ DomainResult.Failed("1"),										(problemDetails, _) => problemDetails.Extensions["fromErrorAction"] = true },
+			{ DomainResult.Failed([new ValidationResult("1", ["member"])]),	null },
+		};
+
+	[Fact]
+	public async Task Failed_DomainResult_With_Custom_ProblemDetailsWriter()
+	{
+		// GIVEN 'AddProblemDetails()' with a custom 'IProblemDetailsWriter' registered first
+		var domainResult = DomainResult.NotFound("1");
+
+		static void AddCustomWriter(IServiceCollection services)
+		{
+			services.AddSingleton<IProblemDetailsWriter, CustomProblemDetailsWriter>();
+			services.AddProblemDetails();
+		}
+
+		// WHEN the IActionResult and the IResult conversions run
+		var (_, actionBody) = await domainResult.ToActionResult().ExecuteToJsonAsync(AddCustomWriter);
+		var (_, resultBody) = await domainResult.ToResult().ExecuteToJsonAsync(AddCustomWriter);
+
+		// THEN only the IResult conversion writes the body with the custom writer
+		Assert.False(actionBody.TryGetProperty("customWriter", out _));
+		Assert.True(resultBody.GetProperty("customWriter").GetBoolean());
 	}
 
 	#region Auxiliary methods [PRIVATE] -----------------------------------
-
-	private const string ExpectedNotFoundType = "https://tools.ietf.org/html/rfc9110#section-15.5.5";
 
 	/// <summary>
 	///		The 'THEN' section of the tests, checking the Response type (<see cref="ActionResult"/>), the nested <see cref="ProblemDetails"/> and the response body
@@ -202,7 +178,6 @@ public class To_4xx_ActionResult_Tests
 	/// <param name="domainConflictFunc"> The <see cref="DomainOperationStatus.Conflict"/> function </param>
 	/// <param name="domainContentTooLargeFunc"> The <see cref="DomainOperationStatus.ContentTooLarge"/> function </param>
 	/// <param name="domainCriticalFunc"> The <see cref="DomainOperationStatus.CriticalDependencyError"/> function </param>
-	/// <param name="wrapInFunc"> Optional wrapper <see cref="ValueTuple"/> of the Domain result method </param>
 	/// <returns> Input test parameters </returns>
 	private static IEnumerable<object[]> TestCases<T>(
 		Func<IEnumerable<string>,T> domainFailedFunc, 
@@ -210,23 +185,31 @@ public class To_4xx_ActionResult_Tests
 		Func<string, T> domainUnauthFunc,  
 		Func<string, T> domainConflictFunc,  
 		Func<string, T> domainContentTooLargeFunc,  
-		Func<string, T> domainCriticalFunc, 
-		Func<T, object>? wrapInFunc = null)
+		Func<string, T> domainCriticalFunc) where T : notnull
 	{
-		object OptionalWrapper (T value) => wrapInFunc?.Invoke(value) ?? value!;
-
 		var returnValues = new List<object[]>
 			{
-				new[] { OptionalWrapper(domainFailedFunc(new[] { "1" })),		HttpCodeConvention.FailedHttpCode,	 "Bad Request", "1" },
-				new[] { OptionalWrapper(domainFailedFunc(new[] { "1", "2" })),	HttpCodeConvention.FailedHttpCode,	 "Bad Request", "1, 2" },
-				new[] { OptionalWrapper(domainNotFoundFunc(new[] { "1" })),		HttpCodeConvention.NotFoundHttpCode, "Not Found",   "1" },
-				new[] { OptionalWrapper(domainUnauthFunc("1")),					HttpCodeConvention.UnauthorizedHttpCode, "Unauthorized access",   "1" },
-				new[] { OptionalWrapper(domainConflictFunc("1")),				HttpCodeConvention.ConflictHttpCode, "Conflict with the current state",   "1" },
-				new[] { OptionalWrapper(domainContentTooLargeFunc("1")),		HttpCodeConvention.ContentTooLargeHttpCode, "The requested entity is larger than limits defined by server",   "1" },
-				new[] { OptionalWrapper(domainCriticalFunc("1")),				HttpCodeConvention.CriticalDependencyErrorHttpCode, "External service unavailable",   "1" },
+				new object[] { domainFailedFunc(["1"]),			HttpCodeConvention.FailedHttpCode,	 "Bad Request", "1" },
+				new object[] { domainFailedFunc(["1", "2"]),	HttpCodeConvention.FailedHttpCode,	 "Bad Request", "1, 2" },
+				new object[] { domainNotFoundFunc(["1"]),		HttpCodeConvention.NotFoundHttpCode, "Not Found",   "1" },
+				new object[] { domainUnauthFunc("1"),			HttpCodeConvention.UnauthorizedHttpCode, "Unauthorized access",   "1" },
+				new object[] { domainConflictFunc("1"),			HttpCodeConvention.ConflictHttpCode, "Conflict with the current state",   "1" },
+				new object[] { domainContentTooLargeFunc("1"),	HttpCodeConvention.ContentTooLargeHttpCode, "The requested entity is larger than limits defined by server",   "1" },
+				new object[] { domainCriticalFunc("1"),			HttpCodeConvention.CriticalDependencyErrorHttpCode, "External service unavailable",   "1" },
 			};
 		foreach (var val in returnValues)
 			yield return val;
 	}
+
+	/// <summary>
+	///		An <see cref="IProblemDetailsWriter"/> that writes a body with a 'customWriter' field
+	/// </summary>
+	private sealed class CustomProblemDetailsWriter : IProblemDetailsWriter
+	{
+		public bool CanWrite(ProblemDetailsContext context) => true;
+		public ValueTask WriteAsync(ProblemDetailsContext context)
+			=> new(context.HttpContext.Response.WriteAsync("{\"customWriter\":true}"));
+	}
+
 	#endregion // Auxiliary methods [PRIVATE] -----------------------------
 }
