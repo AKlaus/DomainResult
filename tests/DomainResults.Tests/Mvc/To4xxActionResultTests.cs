@@ -140,6 +140,27 @@ public class To_4xx_ActionResult_Tests
 		Assert.True(resultBody.GetProperty("customised").GetBoolean());
 	}
 
+	[Fact]
+	public async Task Failed_DomainResult_With_Custom_ProblemDetailsWriter()
+	{
+		// GIVEN 'AddProblemDetails()' with a custom 'IProblemDetailsWriter' registered first
+		var domainResult = DomainResult.NotFound("1");
+
+		static void AddCustomWriter(IServiceCollection services)
+		{
+			services.AddSingleton<IProblemDetailsWriter, CustomProblemDetailsWriter>();
+			services.AddProblemDetails();
+		}
+
+		// WHEN the IActionResult and the IResult conversions run
+		var (_, actionBody) = await domainResult.ToActionResult().ExecuteToJsonAsync(AddCustomWriter);
+		var (_, resultBody) = await domainResult.ToResult().ExecuteToJsonAsync(AddCustomWriter);
+
+		// THEN only the IResult conversion writes the body with the custom writer
+		Assert.False(actionBody.TryGetProperty("customWriter", out _));
+		Assert.True(resultBody.GetProperty("customWriter").GetBoolean());
+	}
+
 	#region Auxiliary methods [PRIVATE] -----------------------------------
 
 	private const string ExpectedNotFoundType = "https://tools.ietf.org/html/rfc9110#section-15.5.5";
@@ -233,5 +254,16 @@ public class To_4xx_ActionResult_Tests
 		foreach (var val in returnValues)
 			yield return val;
 	}
+
+	/// <summary>
+	///		An <see cref="IProblemDetailsWriter"/> that writes a body with a 'customWriter' field
+	/// </summary>
+	private sealed class CustomProblemDetailsWriter : IProblemDetailsWriter
+	{
+		public bool CanWrite(ProblemDetailsContext context) => true;
+		public ValueTask WriteAsync(ProblemDetailsContext context)
+			=> new(context.HttpContext.Response.WriteAsync("{\"customWriter\":true}"));
+	}
+
 	#endregion // Auxiliary methods [PRIVATE] -----------------------------
 }
