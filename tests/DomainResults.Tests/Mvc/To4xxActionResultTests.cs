@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Diagnostics.CodeAnalysis;
 
 using DomainResults.Common;
@@ -66,6 +67,30 @@ public class To_4xx_ActionResult_Tests
 		Assert.True(actionBody.GetProperty("customised").GetBoolean());
 		Assert.True(resultBody.GetProperty("customised").GetBoolean());
 	}
+
+	[Theory]
+	[MemberData(nameof(CustomisationReadCases))]
+	public async Task Failed_DomainResult_With_ProblemDetails_Customisation_That_Reads_Body(IDomainResult domainResult, Action<ProblemDetails, IDomainResult>? errorAction)
+	{
+		// GIVEN a customisation that records whether it reads the 'errorAction' extension or the 'errors'
+		static void AddReadingCustomisation(IServiceCollection services)
+			=> services.AddProblemDetails(o => o.CustomizeProblemDetails = c =>
+				c.ProblemDetails.Extensions["read"] = c.ProblemDetails.Extensions.ContainsKey("fromErrorAction")
+				                                     || c.ProblemDetails is HttpValidationProblemDetails { Errors.Count: > 0 });
+
+		// WHEN the IActionResult and the IResult conversions run
+		var (_, actionBody) = await domainResult.ToActionResult(errorAction).ExecuteToJsonAsync(AddReadingCustomisation);
+		var (_, resultBody) = await domainResult.ToResult(errorAction).ExecuteToJsonAsync(AddReadingCustomisation);
+
+		// THEN only the customisation of the IResult conversion reads them
+		Assert.False(actionBody.GetProperty("read").GetBoolean());
+		Assert.True(resultBody.GetProperty("read").GetBoolean());
+	}
+	public static readonly TheoryData<IDomainResult, Action<ProblemDetails, IDomainResult>?> CustomisationReadCases = new()
+		{
+			{ DomainResult.Failed("1"),										(problemDetails, _) => problemDetails.Extensions["fromErrorAction"] = true },
+			{ DomainResult.Failed([new ValidationResult("1", ["member"])]),	null },
+		};
 
 	[Fact]
 	public async Task Failed_DomainResult_With_Custom_ProblemDetailsWriter()
