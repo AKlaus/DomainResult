@@ -1,8 +1,7 @@
 ## Project
 
-`README.md` describes the two packages for consumers. A version tag triggers
-`.github/workflows/release.yml`, which publishes the packages: never push a tag unless the
-maintainer asks.
+`README.md` describes the two packages for consumers. A run of `.github/workflows/release.yml`
+publishes the packages: never start one unless the maintainer asks.
 
 ## Communication style
 

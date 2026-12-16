@@ -1,18 +1,96 @@
 name: Release
+# The version shows in the run list and on the approval page of the nuget environment
+run-name: Release v${{ inputs.version }}
 
+# A run releases one version from one commit of master. The release skill starts it, after the
+# maintainer confirms the version, the commit, and the notes. Nothing reaches nuget.org before the
+# maintainer approves the publish job.
 on:
-  push:
-    tags:
-    - '*.*.*'
-  # A manual run builds, tests and packs, but does not publish to nuget.org
   workflow_dispatch:
+    inputs:
+      version:
+        description: The version to release, without the v, such as 4.0.0
+        required: true
+        type: string
+      commit:
+        description: The full SHA of the master commit that the maintainer confirmed
+        required: true
+        type: string
 
-permissions:
-  contents: read
+# Each job names the permissions it needs
+permissions: {}
+
+# One release at a time. A second run waits, so it reads the tags that the first one created.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  build:
+  validate:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # The CI run of the commit
+      actions: read
+      # The PRs since the last release, and the issues that they close
+      issues: read
+      pull-requests: read
+    outputs:
+      notes: ${{ steps.notes.outputs.notes }}
+
+    steps:
+    # The inputs reach the scripts as environment variables, never as expressions in a script
+    - name: Check the commit
+      env:
+        COMMIT: ${{ inputs.commit }}
+      run: |
+        if [[ "$GITHUB_REF" != refs/heads/master ]]; then
+          echo "::error::A release runs on master, not on ${GITHUB_REF}."
+          exit 1
+        fi
+        if [[ "$GITHUB_SHA" != "$COMMIT" ]]; then
+          echo "::error::master is at ${GITHUB_SHA}, not at the confirmed ${COMMIT}. Start the release again."
+          exit 1
+        fi
+
+    - name: Check the CI run
+      env:
+        GH_TOKEN: ${{ github.token }}
+        COMMIT: ${{ inputs.commit }}
+      run: |
+        conclusion=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${COMMIT}&event=push&status=completed" \
+          --jq '.workflow_runs[0].conclusion // "missing"')
+        if [[ "$conclusion" != success ]]; then
+          echo "::error::The CI run for ${COMMIT} is '${conclusion}', not 'success'."
+          exit 1
+        fi
+
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: .github/scripts
+
+    # The script also checks the version and the labels, and fails with the reasons
+    - name: Write the release notes
+      id: notes
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ inputs.version }}
+        COMMIT: ${{ inputs.commit }}
+      run: |
+        result=$(bash .github/scripts/release-notes.sh "$GITHUB_REPOSITORY" "$COMMIT" "$VERSION")
+        delimiter="notes_$(openssl rand -hex 16)"
+        {
+          echo "notes<<${delimiter}"
+          jq -r '.notes' <<<"$result"
+          echo "$delimiter"
+        } >>"$GITHUB_OUTPUT"
+
+  build:
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
     - name: Checkout
@@ -31,12 +109,16 @@ jobs:
           10.x
           11.x
 
-    # Package validation compares the packages with the release before this commit.
-    # MSBuild reads the variable as a property in the restore, build and pack steps.
-    - name: Set the package validation baseline
+    # Package validation compares the packages with the last release. MSBuild reads the variable
+    # as a property in the restore, build and pack steps. The local tag then gives MinVer the
+    # version; it never leaves the runner.
+    - name: Set the version
+      env:
+        VERSION: ${{ inputs.version }}
       run: |
-        previous=$(git describe --tags --abbrev=0 --match 'v*.*.*' HEAD^)
+        previous=$(git describe --tags --abbrev=0 --match 'v*.*.*' HEAD)
         echo "PackageValidationBaselineVersion=${previous#v}" >> "$GITHUB_ENV"
+        git tag "v${VERSION}"
 
     - name: Install dependencies
       run: dotnet restore
@@ -58,12 +140,43 @@ jobs:
         name: nuget-packages
         path: nuget-packages/**/*
 
+  # The draft exists before the approval, so the maintainer approves the packages and the notes together
+  notes:
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      release-id: ${{ steps.draft.outputs.release-id }}
+
+    steps:
+    - name: Create the draft release
+      id: draft
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ inputs.version }}
+        COMMIT: ${{ inputs.commit }}
+        NOTES: ${{ needs.validate.outputs.notes }}
+      run: |
+        tag="v${VERSION}"
+        # A rejected run leaves its draft behind
+        gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --paginate |
+          jq -r --arg tag "$tag" '.[] | select(.draft and .name == $tag) | .id' |
+          while read -r id; do
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${id}"
+          done
+        id=$(jq -n --arg tag "$tag" --arg commit "$COMMIT" --arg notes "$NOTES" \
+            '{tag_name: $tag, target_commitish: $commit, name: $tag, body: $notes, draft: true}' |
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/releases" --input - --jq '.id')
+        echo "release-id=${id}" >> "$GITHUB_OUTPUT"
+        printf '## %s\n\n%s\n' "$tag" "$NOTES" >> "$GITHUB_STEP_SUMMARY"
+
   # A separate job keeps the OIDC token away from the restore, build and test steps.
   publish:
-    needs: build
-    if: github.event_name == 'push'
+    needs: notes
     runs-on: ubuntu-latest
-    # The nuget.org policy names this environment, so it refuses tokens from other jobs
+    # The nuget.org policy names this environment, so it refuses tokens from other jobs.
+    # Its required reviewer approves the run before this job starts.
     environment: nuget
     permissions:
       # Trusted publishing on nuget.org needs the GitHub OIDC token
@@ -85,3 +198,19 @@ jobs:
         user: AlexKlaus
     - name: NuGet publish
       run: find nuget-packages -name '*.nupkg' | xargs -i dotnet nuget push {} --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  # Publishing the draft creates the tag. If this job fails, re-run it: the packages are already on nuget.org.
+  release:
+    needs: [notes, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+    - name: Publish the release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_ID: ${{ needs.notes.outputs.release-id }}
+      run: |
+        url=$(gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" -F draft=false --jq '.html_url')
+        echo "Released: ${url}" >> "$GITHUB_STEP_SUMMARY"
