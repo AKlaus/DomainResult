@@ -56,7 +56,8 @@ Each command below follows `bash .agents/skills/release/scripts/run.sh`.
 - `start` refuses a commit that is no longer the head of `master`. Run `prepare` again and ask for a
   new confirmation.
 - `start` prints the run URL. If GitHub does not return it, `start` prints the page of the workflow.
-- The workflow fails if the CI run of the commit did not pass.
+- The workflow fails if the CI run of the commit did not pass, or if the `nuget` environment has
+  no required reviewer.
 - `.github/scripts/release-notes.sh` describes how the notes group the issues and PRs.
 
 ## Setup
@@ -69,6 +70,10 @@ The skill needs the GitHub CLI (`gh`) and `jq` 1.7 or newer. `gh` does not have 
 the skill passes the token in `GH_TOKEN`.
 
 If your agent asks before it runs a command, allow `bash .agents/skills/release/scripts/run.sh *`.
+
+Before the first release, create the `nuget` environment in the repository settings, with the
+maintainer as a required reviewer and **Prevent self-review** off. Without a reviewer, the workflow
+refuses every run.
 
 ## Maintaining the scripts
 
