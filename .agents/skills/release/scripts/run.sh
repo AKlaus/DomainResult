@@ -6,7 +6,9 @@
 #   bash .agents/skills/release/scripts/run.sh start <version> <commit>   # run release.yml on master
 #
 # The token comes from the lookup of the gh-pr-review skill, and the repository from its
-# PROJECT_CFG.md. The GitHub calls go through `gh api`, with the token in GH_TOKEN.
+# PROJECT_CFG.md. The GitHub calls go through `gh api`, with the token in GH_TOKEN. Both actions run
+# .github/scripts/release-notes.sh as the head commit of master holds it, as the validate job does,
+# so the local clone cannot change the notes or the checks.
 
 set -euo pipefail
 
@@ -16,7 +18,7 @@ export MSYS2_ARG_CONV_EXCL='*'
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../../.." && pwd)"
 PR_SKILL_ROOT="${REPO_ROOT}/.agents/skills/gh-pr-review"
-NOTES_SCRIPT="${REPO_ROOT}/.github/scripts/release-notes.sh"
+NOTES_PATH='.github/scripts/release-notes.sh'
 WORKFLOW='release.yml'
 BRANCH='master'
 
@@ -53,6 +55,12 @@ fi
 export GH_TOKEN="$GITHUB_TOKEN"
 
 BRANCH_HEAD=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${BRANCH}" --jq '.sha')
+
+NOTES_SCRIPT=$(mktemp)
+trap 'rm -f "$NOTES_SCRIPT"' EXIT
+gh api -H 'Accept: application/vnd.github.raw+json' \
+  "repos/${GITHUB_REPOSITORY}/contents/${NOTES_PATH}?ref=${BRANCH_HEAD}" >"$NOTES_SCRIPT" ||
+  fail "${NOTES_PATH} could not be read at ${BRANCH_HEAD:0:7}, the head of ${BRANCH}. A release needs the release workflow on ${BRANCH}."
 
 case "$ACTION" in
   prepare)

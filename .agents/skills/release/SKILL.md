@@ -49,7 +49,8 @@ Each command below follows `bash .agents/skills/release/scripts/run.sh`.
 - `prepare` reads the head commit of `master` on GitHub, not the local clone. Without a version, it
   proposes one: major if **Breaking changes** has a line, minor if **New features** has one,
   otherwise patch.
-- `prepare` and `start` run `.github/scripts/release-notes.sh`, as the `validate` job does. It
+- `prepare` and `start` run `.github/scripts/release-notes.sh` as the head commit of `master`
+  holds it, as the `validate` job does. The copy in the local clone is never used. The script
   fails on a label mismatch, on notes without a line, and on a version that is not the next
   major, minor, or patch version after the last tag. A version is major if, and only if,
   **Breaking changes** has a line.
