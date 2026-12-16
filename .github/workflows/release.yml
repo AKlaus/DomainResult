@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # The CI run of the commit
+      # The CI run of the commit, and the protection of the nuget environment
       actions: read
       # The PRs since the last release, and the issues that they close
       issues: read
@@ -62,6 +62,18 @@ jobs:
           --jq '.workflow_runs[0].conclusion // "missing"')
         if [[ "$conclusion" != success ]]; then
           echo "::error::The CI run for ${COMMIT} is '${conclusion}', not 'success'."
+          exit 1
+        fi
+
+    # GitHub creates a missing environment without protection, and nuget.org never deletes a version
+    - name: Check the approval of the nuget environment
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        reviewers=$(gh api "repos/${GITHUB_REPOSITORY}/environments/nuget" \
+          --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length' 2>/dev/null) || reviewers=0
+        if [[ "$reviewers" == 0 ]]; then
+          echo "::error::The nuget environment has no required reviewer, so nothing would stop the publish job."
           exit 1
         fi
 
