@@ -176,3 +176,5 @@ Its `references/scope.md` defines which lines count, and the exemptions from the
   A change to both packages takes the area of the package it is about, usually `Common`.
 - For pull request work, such as creating, reviewing, sizing, or merging a PR, or addressing
   review comments, follow `.agents/skills/gh-pr-review/SKILL.md`.
+- For release work, such as choosing the next version or starting a release, follow
+  `.agents/skills/release/SKILL.md`.

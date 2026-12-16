@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# scripts/run.sh — Single entry point of the release skill. Agents always use this script.
+#
+# Usage:
+#   bash .agents/skills/release/scripts/run.sh prepare [version]          # the next release; changes nothing
+#   bash .agents/skills/release/scripts/run.sh start <version> <commit>   # run release.yml on master
+#
+# The token comes from the lookup of the gh-pr-review skill, and the repository from its
+# PROJECT_CFG.md. The GitHub calls go through `gh api`, with the token in GH_TOKEN.
+
+set -euo pipefail
+
+# Git Bash rewrites POSIX-looking arguments before invoking native Windows tools.
+export MSYS2_ARG_CONV_EXCL='*'
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/../../../.." && pwd)"
+PR_SKILL_ROOT="${REPO_ROOT}/.agents/skills/gh-pr-review"
+NOTES_SCRIPT="${REPO_ROOT}/.github/scripts/release-notes.sh"
+WORKFLOW='release.yml'
+BRANCH='master'
+
+fail() {
+  printf 'ERROR: %s\n' "$1" >&2
+  exit 1
+}
+
+# plural <count> <noun>
+plural() {
+  if (($1 == 1)); then printf '%s %s' "$1" "$2"; else printf '%s %ss' "$1" "$2"; fi
+}
+
+ACTION="${1:?Usage: bash .agents/skills/release/scripts/run.sh <prepare [version] | start <version> <commit>>}"
+shift
+
+case "$ACTION" in
+  prepare) (($# <= 1)) || fail "prepare takes at most 1 argument, but received $#." ;;
+  start) (($# == 2)) || fail "start takes 2 arguments, <version> <commit>, but received $#." ;;
+  *) fail "Unknown action '${ACTION}'. Valid: prepare | start" ;;
+esac
+
+command -v gh >/dev/null 2>&1 || fail "the release skill needs the GitHub CLI (gh). See .agents/skills/release/SKILL.md."
+
+source "${PR_SKILL_ROOT}/scripts/config.sh"
+load_project_config "$PR_SKILL_ROOT"
+load_github_token "$PR_SKILL_ROOT"
+# An environment variable or the GitHub CLI can hold another account's token, so name the source.
+if [[ "$GITHUB_TOKEN_SOURCE" != */PROJECT_CFG.Local.md ]]; then
+  echo "Note: the GitHub token comes from ${GITHUB_TOKEN_SOURCE}." >&2
+fi
+: "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is not set in PROJECT_CFG.md}"
+# gh reads GH_TOKEN before its own sign-in, so the token of the lookup wins.
+export GH_TOKEN="$GITHUB_TOKEN"
+
+HEAD=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${BRANCH}" --jq '.sha')
+
+case "$ACTION" in
+  prepare)
+    RESULT=$(bash "$NOTES_SCRIPT" "$GITHUB_REPOSITORY" "$HEAD" "${1:-}")
+    VERSION=$(printf '%s' "$RESULT" | jq -r '.version')
+    COUNTS="$(plural "$(printf '%s' "$RESULT" | jq -r '.issues')" issue), $(plural "$(printf '%s' "$RESULT" | jq -r '.prs')" PR)"
+    printf '## v%s\n\n%s\n\n' "$VERSION" "$(printf '%s' "$RESULT" | jq -r '.notes')"
+    printf 'Proposed version: %s\n' "$(printf '%s' "$RESULT" | jq -r '.proposedVersion')"
+    printf 'Release v%s from %s (last release %s, %s)?\n' \
+      "$VERSION" "${HEAD:0:7}" "$(printf '%s' "$RESULT" | jq -r '.lastTag')" "$COUNTS"
+    printf 'After the confirmation: bash .agents/skills/release/scripts/run.sh start %s %s\n' "$VERSION" "$HEAD"
+    ;;
+  start)
+    VERSION="$1"
+    COMMIT="$2"
+    [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || fail "'${COMMIT}' is not a full commit SHA."
+    if [[ "$HEAD" != "$COMMIT" ]]; then
+      fail "${BRANCH} moved to ${HEAD} after the confirmation. Run prepare again."
+    fi
+    # The same checks as the validate job, so a refused version fails here rather than in a run.
+    bash "$NOTES_SCRIPT" "$GITHUB_REPOSITORY" "$COMMIT" "$VERSION" >/dev/null
+    RESPONSE=$(gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/${WORKFLOW}/dispatches" \
+      -f ref="$BRANCH" -f "inputs[version]=${VERSION}" -f "inputs[commit]=${COMMIT}" -F return_run_details=true)
+    URL=$(printf '%s' "$RESPONSE" | jq -r '.html_url // empty' 2>/dev/null || true)
+    printf 'Started the release of v%s: %s\n' "$VERSION" \
+      "${URL:-https://github.com/${GITHUB_REPOSITORY}/actions/workflows/${WORKFLOW}}"
+    ;;
+esac
