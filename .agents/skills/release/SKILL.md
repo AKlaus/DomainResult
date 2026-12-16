@@ -78,10 +78,11 @@ refuses every run.
 
 ## Maintaining the scripts
 
-After you change `.github/scripts/release-notes.sh`, run its tests from the repository root. They
-do not contact GitHub.
+After you change `scripts/run.sh` or `.github/scripts/release-notes.sh`, run its tests from the
+repository root. They do not contact GitHub, and they start no release.
 
 ```bash
+bash .agents/skills/release/tests/run.sh
 bash .github/scripts/tests/release-notes.sh
 ```
 
