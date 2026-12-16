@@ -16,7 +16,8 @@ export GH_TOKEN=fake-token
 PASSED=0
 FAILED=0
 
-# A fixture is {tags: [...], commits: [{sha, prs: [...]}]}. The last commit is the one to release.
+# A fixture is {tags: [...], status, commits: [{sha, prs: [...]}]}. The last commit is the one to
+# release. The status of the comparison with the last tag defaults to "ahead".
 FIXTURE_DEFS='
 def labels($names): {nodes: [$names[] | {name: .}]};
 def issue($number; $title; $names): {number: $number, title: $title, labels: labels($names)};
@@ -46,7 +47,7 @@ gh() {
   case "$path" in
     repos/*/git/matching-refs/tags/v) response=$(jq '[.tags[] | {ref: ("refs/tags/" + .)}]' "$RN_FIXTURE") ;;
     repos/*/commits/*) response=$(jq '{sha: .commits[-1].sha}' "$RN_FIXTURE") ;;
-    repos/*/compare/*) response=$(jq '{status: "ahead", commits: [.commits[] | {sha}]}' "$RN_FIXTURE") ;;
+    repos/*/compare/*) response=$(jq '{status: (.status // "ahead"), commits: [.commits[] | {sha}]}' "$RN_FIXTURE") ;;
     graphql)
       shas=$(printf '%s' "$query" | grep -o 'object(oid: "[0-9a-f]*")' | sed 's/.*"\(.*\)".*/\1/')
       response=$(jq --arg shas "$shas" '. as $fixture
@@ -192,6 +193,33 @@ test_notes_without_a_line_fail() {
   expect_contains "$(cat "${WORK_DIR}/err")" 'ERROR: The notes have no line: no consumer-visible change follows v1.2.3.'
 }
 
+test_notes_refuse_a_commit_that_does_not_follow_the_last_tag() {
+  local status expected
+  # GIVEN a commit that is the last tag, and one on another branch than it
+  # WHEN the notes are written
+  # THEN the script refuses each, and names the reason
+  while IFS='|' read -r status expected; do
+    write_fixture "{tags: [\"v1.2.3\"], status: \"${status}\", commits: [commit(\"aaaaaaa1\"; [])]}"
+    notes && { printf 'Status %s was accepted.\n' "$status" >&2; return 1; }
+    expect_contains "$(cat "${WORK_DIR}/err")" "$expected" || return 1
+  done <<'ROWS'
+identical|is v1.2.3: nothing to release.
+diverged|does not follow v1.2.3: the comparison is 'diverged'.
+ROWS
+}
+
+test_notes_read_more_commits_than_one_request_holds() {
+  # GIVEN 120 commits, more than two GraphQL requests of 50 commits hold
+  write_fixture '{tags: ["v1.2.3"], commits: [range(1; 121) as $i
+    | commit("a" + ("000000\($i)" | .[-7:]); [pr(1000 + $i; "Mvc: Fix \($i)"; ""; []; [issue($i; "Fix \($i)"; ["bug"])])])]}'
+
+  # WHEN the notes are written
+  notes || { cat "${WORK_DIR}/err" >&2; return 1; }
+
+  # THEN every commit has its line, the last request included
+  expect_equal "$(jq -c '[.issues, (.notes | split("\n") | .[1], .[-1])]' "${WORK_DIR}/out")" '[120,"- #1 Fix 1","- #120 Fix 120"]'
+}
+
 test_notes_take_the_highest_release_tag_as_numbers() {
   # GIVEN tags that sort differently as text, and a pre-release tag
   write_fixture '{tags: ["v1.9.0", "v1.10.0", "v2.0.0-beta", "other"], commits: [
@@ -241,6 +269,8 @@ run_test 'an issue closed by two PRs appears once, with the Breaking lines of bo
 run_test 'the notes leave out Tests, CI, and Agents, and show a PR without its area' test_notes_leave_out_tests_ci_and_agents_and_show_a_pr_without_its_area
 run_test 'a label mismatch is reported in both directions, and nothing is written' test_notes_report_a_label_mismatch_in_both_directions_and_write_nothing
 run_test 'notes without a line fail' test_notes_without_a_line_fail
+run_test 'a commit that does not follow the last tag is refused' test_notes_refuse_a_commit_that_does_not_follow_the_last_tag
+run_test 'more commits than one request holds are all read' test_notes_read_more_commits_than_one_request_holds
 run_test 'the last release is the highest tag, compared as numbers' test_notes_take_the_highest_release_tag_as_numbers
 run_test 'the version is accepted or refused' test_notes_accept_or_refuse_the_version
 
