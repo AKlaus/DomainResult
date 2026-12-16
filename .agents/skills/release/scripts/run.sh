@@ -52,25 +52,25 @@ fi
 # gh reads GH_TOKEN before its own sign-in, so the token of the lookup wins.
 export GH_TOKEN="$GITHUB_TOKEN"
 
-HEAD=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${BRANCH}" --jq '.sha')
+BRANCH_HEAD=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${BRANCH}" --jq '.sha')
 
 case "$ACTION" in
   prepare)
-    RESULT=$(bash "$NOTES_SCRIPT" "$GITHUB_REPOSITORY" "$HEAD" "${1:-}")
+    RESULT=$(bash "$NOTES_SCRIPT" "$GITHUB_REPOSITORY" "$BRANCH_HEAD" "${1:-}")
     VERSION=$(printf '%s' "$RESULT" | jq -r '.version')
     COUNTS="$(plural "$(printf '%s' "$RESULT" | jq -r '.issues')" issue), $(plural "$(printf '%s' "$RESULT" | jq -r '.prs')" PR)"
     printf '## v%s\n\n%s\n\n' "$VERSION" "$(printf '%s' "$RESULT" | jq -r '.notes')"
     printf 'Proposed version: %s\n' "$(printf '%s' "$RESULT" | jq -r '.proposedVersion')"
     printf 'Release v%s from %s (last release %s, %s)?\n' \
-      "$VERSION" "${HEAD:0:7}" "$(printf '%s' "$RESULT" | jq -r '.lastTag')" "$COUNTS"
-    printf 'After the confirmation: bash .agents/skills/release/scripts/run.sh start %s %s\n' "$VERSION" "$HEAD"
+      "$VERSION" "${BRANCH_HEAD:0:7}" "$(printf '%s' "$RESULT" | jq -r '.lastTag')" "$COUNTS"
+    printf 'After the confirmation: bash .agents/skills/release/scripts/run.sh start %s %s\n' "$VERSION" "$BRANCH_HEAD"
     ;;
   start)
     VERSION="$1"
     COMMIT="$2"
     [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || fail "'${COMMIT}' is not a full commit SHA."
-    if [[ "$HEAD" != "$COMMIT" ]]; then
-      fail "${BRANCH} moved to ${HEAD} after the confirmation. Run prepare again."
+    if [[ "$BRANCH_HEAD" != "$COMMIT" ]]; then
+      fail "${BRANCH} moved to ${BRANCH_HEAD} after the confirmation. Run prepare again."
     fi
     # The same checks as the validate job, so a refused version fails here rather than in a run.
     bash "$NOTES_SCRIPT" "$GITHUB_REPOSITORY" "$COMMIT" "$VERSION" >/dev/null
