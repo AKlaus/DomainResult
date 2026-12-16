@@ -24,6 +24,10 @@ jobs:
         # MinVer needs the tags, and package validation needs the version from them
         fetch-depth: 0
 
+    # The release workflow runs the script only during a release, so its tests run here
+    - name: Test the release notes script
+      run: bash .github/scripts/tests/release-notes.sh
+
     # Install all SDK versions targeted in the Test project
     - name: Setup .NET
       uses: actions/setup-dotnet@v6
