@@ -37,6 +37,7 @@ jobs:
       pull-requests: read
     outputs:
       notes: ${{ steps.notes.outputs.notes }}
+      last-tag: ${{ steps.notes.outputs.last-tag }}
 
     steps:
     # The inputs reach the scripts as environment variables, never as expressions in a script
@@ -96,6 +97,7 @@ jobs:
           echo "notes<<${delimiter}"
           jq -r '.notes' <<<"$result"
           echo "$delimiter"
+          echo "last-tag=$(jq -r '.lastTag' <<<"$result")"
         } >>"$GITHUB_OUTPUT"
 
   build:
@@ -121,15 +123,15 @@ jobs:
           10.x
           11.x
 
-    # Package validation compares the packages with the last release. MSBuild reads the variable
-    # as a property in the restore, build and pack steps. The local tag then gives MinVer the
-    # version; it never leaves the runner.
+    # Package validation compares the packages with the last release, the one that validate found.
+    # MSBuild reads the variable as a property in the restore, build and pack steps. The local tag
+    # then gives MinVer the version; it never leaves the runner.
     - name: Set the version
       env:
         VERSION: ${{ inputs.version }}
+        LAST_TAG: ${{ needs.validate.outputs.last-tag }}
       run: |
-        previous=$(git describe --tags --abbrev=0 --match 'v*.*.*' HEAD)
-        echo "PackageValidationBaselineVersion=${previous#v}" >> "$GITHUB_ENV"
+        echo "PackageValidationBaselineVersion=${LAST_TAG#v}" >> "$GITHUB_ENV"
         git tag "v${VERSION}"
 
     - name: Install dependencies
