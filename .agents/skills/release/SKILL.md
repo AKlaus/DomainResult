@@ -46,20 +46,15 @@ Each command below follows `bash .agents/skills/release/scripts/run.sh`.
 
 ### Behaviour that the commands do not show
 
-- `prepare` reads the head commit of `master` on GitHub, not the local clone. Without a version, it
-  proposes one: major if **Breaking changes** has a line, minor if **New features** has one,
-  otherwise patch.
-- `prepare` and `start` run `.github/scripts/release-notes.sh` as the head commit of `master`
-  holds it, as the `validate` job does. The copy in the local clone is never used. The script
-  fails on a label mismatch, on notes without a line, and on a version that is not the next
-  major, minor, or patch version after the last tag. A version is major if, and only if,
-  **Breaking changes** has a line.
+- `prepare` and `start` run `.github/scripts/release-notes.sh` from the head of `master` on GitHub,
+  not the local clone.
+- Breaking changes require a major release. Otherwise, `prepare` proposes a minor release for
+  new features or a patch release for other changes.
+- Both commands reject mismatched labels, empty notes and invalid version increments.
 - `start` refuses a commit that is no longer the head of `master`. Run `prepare` again and ask for a
   new confirmation.
 - `start` prints the run URL. If GitHub does not return it, `start` prints the page of the workflow.
-- The workflow fails if the CI run of the commit did not pass, or if the `nuget` environment has
-  no required reviewer.
-- `.github/scripts/release-notes.sh` describes how the notes group the issues and PRs.
+- The workflow requires a successful CI run for the commit.
 
 ## Setup
 
