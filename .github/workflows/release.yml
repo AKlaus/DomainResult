@@ -71,10 +71,21 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        reviewers=$(gh api "repos/${GITHUB_REPOSITORY}/environments/nuget" \
-          --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length')
-        if [[ "$reviewers" == 0 ]]; then
-          echo "::error::The nuget environment has no required reviewer, so nothing would stop the publish job."
+        environment="repos/${GITHUB_REPOSITORY}/environments/nuget"
+        settings=$(gh api "$environment")
+        if ! jq -e 'any(.protection_rules[]?; .type == "required_reviewers" and (.reviewers | length) > 0)' \
+          <<<"$settings" >/dev/null; then
+          echo "::error::The nuget environment needs a required reviewer."
+          exit 1
+        fi
+        if ! jq -e '.deployment_branch_policy.custom_branch_policies' <<<"$settings" >/dev/null; then
+          echo "::error::Restrict nuget deployments to the master branch."
+          exit 1
+        fi
+        policies=$(gh api "$environment/deployment-branch-policies")
+        if ! jq -e '.total_count == 1 and (.branch_policies[0] | .type == "branch" and .name == "master")' \
+          <<<"$policies" >/dev/null; then
+          echo "::error::Replace the v* tag rule with a single branch rule for master in the nuget environment."
           exit 1
         fi
 
@@ -190,18 +201,21 @@ jobs:
     needs: notes
     runs-on: ubuntu-latest
     # Retry only the failed package in the original run. A duplicate version cannot prove the package came from this commit.
-    strategy:
+    strategy: &packages
       fail-fast: false
       matrix:
         package: [DomainResult.Common, DomainResult]
     # The nuget.org policy names this environment, so it refuses tokens from other jobs.
     # Its required reviewer approves the run before this job starts.
     environment: nuget
-    permissions:
+    permissions: &publish-permissions
+      contents: read
       # Trusted publishing on nuget.org needs the GitHub OIDC token
       id-token: write
+    env:
+      EXTENSION: nupkg
 
-    steps:
+    steps: &publish-steps
     - name: Download packages
       uses: actions/download-artifact@v8
       with:
@@ -215,36 +229,64 @@ jobs:
       with:
         # The nuget.org profile name of the package owner
         user: AlexKlaus
-    - name: NuGet publish
-      env:
-        PACKAGE: ${{ matrix.package }}
-        VERSION: ${{ inputs.version }}
-        NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-      run: |
-        dotnet nuget push "nuget-packages/${PACKAGE}.${VERSION}.nupkg" \
-          --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
-
-  # Publishing the draft creates the tag. If this job fails, re-run it: the packages are already on nuget.org.
-  release:
-    needs: [notes, publish]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-
-    steps:
-    - name: Publish the release
+    # Approval and retries can leave a long gap between creating the draft and publishing it.
+    - &check-draft
+      name: Check the draft and tag
       env:
         GH_TOKEN: ${{ github.token }}
         RELEASE_ID: ${{ needs.notes.outputs.release-id }}
         VERSION: ${{ inputs.version }}
         COMMIT: ${{ inputs.commit }}
       run: |
-        release="repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}"
-        draft=$(gh api "$release")
+        draft=$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}")
         if ! jq -e --arg tag "v${VERSION}" --arg commit "$COMMIT" \
           '.draft and .tag_name == $tag and .target_commitish == $commit' <<<"$draft" >/dev/null; then
           echo "::error::The draft no longer matches v${VERSION} at ${COMMIT}."
           exit 1
         fi
-        url=$(gh api -X PATCH "$release" -F draft=false --jq '.html_url')
+        # GitHub ignores target_commitish when the tag already exists.
+        refs=$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/v${VERSION}" --paginate --jq '.[].ref')
+        if grep -Fxq -- "refs/tags/v${VERSION}" <<<"$refs"; then
+          echo "::error::The tag v${VERSION} already exists. Check its commit before continuing."
+          exit 1
+        fi
+    - name: NuGet publish
+      env:
+        PACKAGE: ${{ matrix.package }}
+        VERSION: ${{ inputs.version }}
+        NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+      run: |
+        options=()
+        if [[ "$EXTENSION" == nupkg ]]; then
+          options+=(--no-symbols)
+        fi
+        dotnet nuget push "nuget-packages/${PACKAGE}.${VERSION}.${EXTENSION}" \
+          --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json "${options[@]}"
+
+  # A failed symbol upload must not require another push of the immutable primary package.
+  symbols:
+    needs: [notes, publish]
+    runs-on: ubuntu-latest
+    strategy: *packages
+    environment: nuget
+    permissions: *publish-permissions
+    env:
+      EXTENSION: snupkg
+    steps: *publish-steps
+
+  # Publishing the draft creates the tag. If this job fails, re-run it: the packages are already on nuget.org.
+  release:
+    needs: [notes, symbols]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+    - *check-draft
+    - name: Publish the release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_ID: ${{ needs.notes.outputs.release-id }}
+      run: |
+        url=$(gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" -F draft=false --jq '.html_url')
         echo "Released: ${url}" >> "$GITHUB_STEP_SUMMARY"
