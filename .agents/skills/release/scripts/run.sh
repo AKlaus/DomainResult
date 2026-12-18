@@ -37,7 +37,10 @@ shift
 
 case "$ACTION" in
   prepare) (($# <= 1)) || fail "prepare takes at most 1 argument, but received $#." ;;
-  start) (($# == 2)) || fail "start takes 2 arguments, <version> <commit>, but received $#." ;;
+  start)
+    (($# == 2)) || fail "start takes 2 arguments, <version> <commit>, but received $#."
+    [[ -n "$1" ]] || fail "start requires a version."
+    ;;
   *) fail "Unknown action '${ACTION}'. Valid: prepare | start" ;;
 esac
 

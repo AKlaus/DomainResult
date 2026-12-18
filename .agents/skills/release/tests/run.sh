@@ -30,8 +30,8 @@ export GH_LOG="${WORK_DIR}/gh.log"
 # shellcheck disable=SC2016 # Expanded when the stub runs.
 export RL_NOTES_SCRIPT='printf "notes %s\n" "$*" >>"$GH_LOG"
 if [[ -n "${RL_NOTES_ERROR:-}" ]]; then printf "ERROR: %s\n" "$RL_NOTES_ERROR" >&2; exit 1; fi
-jq -n --arg version "${3:-4.0.0}" "{lastTag: \"v3.4.0\", proposedVersion: \"4.0.0\", version: \$version,
-  issues: 1, prs: 2, notes: \"### Changes\n- #7 A change\"}"'
+jq -n --arg version "${3:-3.5.0}" "{lastTag: \"v3.4.0\", proposedVersion: \"3.5.0\", version: \$version,
+  issues: 1, prs: 2, notes: \"### New features\n- #7 A change\"}"'
 
 # gh — a stub of `gh api`. RL_HEAD is the head of master, and RL_DISPATCH the dispatch response.
 gh() {
@@ -97,17 +97,17 @@ test_prepare_shows_the_release_from_the_head_of_master() {
   # GIVEN master at SHA
   export RL_HEAD="$SHA"
 
-  # WHEN prepare runs with a version
-  output=$(bash "$RUN" prepare 4.0.0 2>&1) || { printf '%s\n' "$output" >&2; return 1; }
+  # WHEN the maintainer selects a patch instead of the proposed minor release
+  output=$(bash "$RUN" prepare 3.4.1 2>&1) || { printf '%s\n' "$output" >&2; return 1; }
 
   # THEN it runs the notes script that master holds, for its head and the version
   expect_contains "$(cat "$GH_LOG")" "contents/.github/scripts/release-notes.sh?ref=${SHA}" &&
-    expect_contains "$(cat "$GH_LOG")" "notes acme/widgets ${SHA} 4.0.0" &&
+    expect_contains "$(cat "$GH_LOG")" "notes acme/widgets ${SHA} 3.4.1" &&
     # AND it shows the notes, the proposed version, the confirmation line, and the start command
-    expect_contains "$output" $'## v4.0.0\n\n### Changes\n- #7 A change' &&
-    expect_contains "$output" 'Proposed version: 4.0.0' &&
-    expect_contains "$output" 'Release v4.0.0 from 1111111 (last release v3.4.0, 1 issue, 2 PRs)?' &&
-    expect_contains "$output" "run.sh start 4.0.0 ${SHA}" &&
+    expect_contains "$output" $'## v3.4.1\n\n### New features\n- #7 A change' &&
+    expect_contains "$output" 'Proposed version: 3.5.0' &&
+    expect_contains "$output" 'Release v3.4.1 from 1111111 (last release v3.4.0, 1 issue, 2 PRs)?' &&
+    expect_contains "$output" "run.sh start 3.4.1 ${SHA}" &&
     # AND it starts nothing
     expect_not_contains "$(cat "$GH_LOG")" 'dispatches'
 }
@@ -120,14 +120,27 @@ test_start_dispatches_the_confirmed_version_and_commit() {
   # THEN it posts the version and the commit to release.yml on master, and prints the run or the workflow page
   while IFS='|' read -r response expected; do
     : >"$GH_LOG"
-    output=$(RL_DISPATCH="$response" bash "$RUN" start 4.0.0 "$SHA" 2>&1) || { printf '%s\n' "$output" >&2; return 1; }
-    expect_contains "$(cat "$GH_LOG")" "notes acme/widgets ${SHA} 4.0.0" &&
-      expect_contains "$(cat "$GH_LOG")" "-X POST repos/acme/widgets/actions/workflows/release.yml/dispatches -f ref=master -f inputs[version]=4.0.0 -f inputs[commit]=${SHA}" &&
-      expect_contains "$output" "Started the release of v4.0.0: ${expected}" || return 1
+    output=$(RL_DISPATCH="$response" bash "$RUN" start 3.4.1 "$SHA" 2>&1) || { printf '%s\n' "$output" >&2; return 1; }
+    expect_contains "$(cat "$GH_LOG")" "notes acme/widgets ${SHA} 3.4.1" &&
+      expect_contains "$(cat "$GH_LOG")" "-X POST repos/acme/widgets/actions/workflows/release.yml/dispatches -f ref=master -f inputs[version]=3.4.1 -f inputs[commit]=${SHA}" &&
+      expect_contains "$output" "Started the release of v3.4.1: ${expected}" || return 1
   done <<'ROWS'
 {"html_url": "https://github.com/acme/widgets/actions/runs/9"}|https://github.com/acme/widgets/actions/runs/9
 |https://github.com/acme/widgets/actions/workflows/release.yml
 ROWS
+}
+
+test_start_refuses_an_empty_version() {
+  # GIVEN a confirmed commit but no version
+  export RL_HEAD="$SHA"
+  local output
+
+  # WHEN start receives an empty argument
+  output=$(bash "$RUN" start '' "$SHA" 2>&1) && return 1
+
+  # THEN it refuses the release before contacting GitHub
+  expect_contains "$output" 'start requires a version.' &&
+    expect_not_contains "$(cat "$GH_LOG")" 'gh '
 }
 
 test_start_refuses_and_starts_nothing() {
@@ -171,6 +184,7 @@ ROWS
 
 run_test 'prepare shows the release from the head of master' test_prepare_shows_the_release_from_the_head_of_master
 run_test 'start dispatches the confirmed version and commit' test_start_dispatches_the_confirmed_version_and_commit
+run_test 'start refuses an empty version' test_start_refuses_an_empty_version
 run_test 'start refuses, and starts nothing' test_start_refuses_and_starts_nothing
 run_test 'run.sh refuses a wrong action or argument count' test_run_refuses_a_wrong_action_or_argument_count
 
