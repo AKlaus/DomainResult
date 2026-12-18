@@ -32,8 +32,9 @@ publishes to nuget.org, and creates the tag. This skill only starts it.
 4. Wait for the maintainer's answer. For a dry run, stop here.
 5. If the maintainer chooses another version, run `prepare <version>` again and go back to step 3.
 6. After the confirmation, run the `start` command that `prepare` printed.
-7. Give the maintainer the run URL. Tell them to read the draft release and the job summary, then
-   approve the `publish` job in the `nuget` environment. Stop: the skill does not watch the run.
+7. Give the maintainer the run URL. Ask them to read the draft release and job summary before
+   approving the package jobs in `nuget`. The symbol jobs follow and may need separate approval.
+   Stop: the skill does not watch the run.
 
 ## Actions
 
@@ -55,6 +56,7 @@ Each command below follows `bash .agents/skills/release/scripts/run.sh`.
   new confirmation.
 - `start` prints the run URL. If GitHub does not return it, `start` prints the page of the workflow.
 - The workflow requires a successful CI run for the commit.
+- If publication fails, retry only the failed jobs in the original run. A new run cannot reuse the draft.
 
 ## Setup
 
@@ -67,9 +69,8 @@ the skill passes the token in `GH_TOKEN`.
 
 If your agent asks before it runs a command, allow `bash .agents/skills/release/scripts/run.sh *`.
 
-Before the first release, create the `nuget` environment in the repository settings, with the
-maintainer as a required reviewer and **Prevent self-review** off. Without a reviewer, the workflow
-refuses every run.
+In **Settings → Environments → nuget**, require the maintainer as a reviewer and turn **Prevent self-review** off.
+Under **Deployment branches and tags**, replace the `v*` tag rule with a single branch rule for `master`.
 
 ## Maintaining the scripts
 

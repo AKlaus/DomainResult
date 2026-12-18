@@ -46,6 +46,8 @@ esac
 
 command -v gh >/dev/null 2>&1 || fail "the release skill needs the GitHub CLI (gh). See .agents/skills/release/SKILL.md."
 
+# Use the same host for token lookup, the downloaded script and its API calls.
+export GH_HOST=github.com
 source "${PR_SKILL_ROOT}/scripts/config.sh"
 load_project_config "$PR_SKILL_ROOT"
 load_github_token "$PR_SKILL_ROOT"
@@ -68,12 +70,13 @@ gh api -H 'Accept: application/vnd.github.raw+json' \
 case "$ACTION" in
   prepare)
     RESULT=$(bash "$NOTES_SCRIPT" "$GITHUB_REPOSITORY" "$BRANCH_HEAD" "${1:-}")
-    VERSION=$(printf '%s' "$RESULT" | jq -r '.version')
-    COUNTS="$(plural "$(printf '%s' "$RESULT" | jq -r '.issues')" issue), $(plural "$(printf '%s' "$RESULT" | jq -r '.prs')" PR)"
-    printf '## v%s\n\n%s\n\n' "$VERSION" "$(printf '%s' "$RESULT" | jq -r '.notes')"
-    printf 'Proposed version: %s\n' "$(printf '%s' "$RESULT" | jq -r '.proposedVersion')"
+    # Native Windows jq otherwise leaves a carriage return in each shell value.
+    VERSION=$(jq -br '.version' <<<"$RESULT")
+    COUNTS="$(plural "$(jq -br '.issues' <<<"$RESULT")" issue), $(plural "$(jq -br '.prs' <<<"$RESULT")" PR)"
+    printf '## v%s\n\n%s\n\n' "$VERSION" "$(jq -br '.notes' <<<"$RESULT")"
+    printf 'Proposed version: %s\n' "$(jq -br '.proposedVersion' <<<"$RESULT")"
     printf 'Release v%s from %s (last release %s, %s)?\n' \
-      "$VERSION" "${BRANCH_HEAD:0:7}" "$(printf '%s' "$RESULT" | jq -r '.lastTag')" "$COUNTS"
+      "$VERSION" "${BRANCH_HEAD:0:7}" "$(jq -br '.lastTag' <<<"$RESULT")" "$COUNTS"
     printf 'After the confirmation: bash .agents/skills/release/scripts/run.sh start %s %s\n' "$VERSION" "$BRANCH_HEAD"
     ;;
   start)
@@ -83,11 +86,11 @@ case "$ACTION" in
     if [[ "$BRANCH_HEAD" != "$COMMIT" ]]; then
       fail "${BRANCH} moved to ${BRANCH_HEAD} after the confirmation. Run prepare again."
     fi
-    # The same checks as the validate job, so a refused version fails here rather than in a run.
+    # Reject invalid notes or versions before dispatch.
     bash "$NOTES_SCRIPT" "$GITHUB_REPOSITORY" "$COMMIT" "$VERSION" >/dev/null
     RESPONSE=$(gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/${WORKFLOW}/dispatches" \
       -f ref="$BRANCH" -f "inputs[version]=${VERSION}" -f "inputs[commit]=${COMMIT}" -F return_run_details=true)
-    URL=$(printf '%s' "$RESPONSE" | jq -r '.html_url // empty' 2>/dev/null || true)
+    URL=$(jq -br '.html_url // empty' <<<"$RESPONSE")
     printf 'Started the release of v%s: %s\n' "$VERSION" \
       "${URL:-https://github.com/${GITHUB_REPOSITORY}/actions/workflows/${WORKFLOW}}"
     ;;

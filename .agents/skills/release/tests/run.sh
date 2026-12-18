@@ -24,6 +24,7 @@ RUN="${FIXTURE}/.agents/skills/release/scripts/run.sh"
 
 SHA='1111111111111111111111111111111111111111'
 export GH_LOG="${WORK_DIR}/gh.log"
+export GH_HOST=enterprise.example
 
 # The notes script that the stub serves: it logs its arguments, then fails with RL_NOTES_ERROR or
 # accepts the version.
@@ -37,6 +38,7 @@ jq -n --arg version "${3:-3.5.0}" "{lastTag: \"v3.4.0\", proposedVersion: \"3.5.
 gh() {
   local path='' filter='' response=''
   printf 'gh %s\n' "$*" >>"$GH_LOG"
+  [[ "$GH_HOST" == github.com ]] || { printf 'Unexpected GitHub host: %s\n' "$GH_HOST" >&2; return 1; }
   [[ "$1" == api ]] || return 1
   shift
   while (($#)); do
@@ -53,7 +55,7 @@ gh() {
     *) printf 'stub: unexpected path %s\n' "$path" >&2; return 1 ;;
   esac
   if [[ -n "$filter" ]]; then
-    printf '%s' "$response" | jq -r "$filter"
+    printf '%s' "$response" | jq -br "$filter"
   else
     printf '%s' "$response"
   fi
