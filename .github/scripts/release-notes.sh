@@ -27,10 +27,13 @@ REPOSITORY="${1:?Missing OWNER/REPO}"
 COMMIT_REF="${2:?Missing COMMIT}"
 VERSION="${3:-}"
 
-# The PR fields that the notes read. A PR lists at most 20 labels and closes at most 20 issues here.
+# A missing issue or label could change the proposed version. Refuse incomplete pages.
 PR_FIELDS='number title body mergeCommit { oid }
-  labels(first: 20) { nodes { name } }
-  closingIssuesReferences(first: 20) { nodes { repository { nameWithOwner } number title labels(first: 20) { nodes { name } } } }'
+  labels(first: 20) { pageInfo { hasNextPage } nodes { name } }
+  closingIssuesReferences(first: 20) {
+    pageInfo { hasNextPage }
+    nodes { repository { nameWithOwner } number title labels(first: 20) { pageInfo { hasNextPage } nodes { name } } }
+  }'
 
 # The commits that one GraphQL request reads.
 CHUNK_SIZE=50
@@ -154,14 +157,19 @@ query_chunk() {
   local query
   query="query(\$owner: String!, \$name: String!) { repository(owner: \$owner, name: \$name) { ${fields} } }"
   gh api graphql -f query="$query" -f owner="$OWNER" -f name="$NAME" \
-    --jq '[.data.repository[] | .oid as $oid | {oid: $oid, prs: [.associatedPullRequests.nodes[] | select(.mergeCommit.oid == $oid)]}]' \
+    --jq '[.data.repository[] | .oid as $oid | .associatedPullRequests
+      | if .pageInfo.hasNextPage then error("Incomplete pull requests for \($oid).") else . end
+      | {oid: $oid, prs: [.nodes[] | select(.mergeCommit.oid == $oid)
+          | if .labels.pageInfo.hasNextPage or .closingIssuesReferences.pageInfo.hasNextPage
+              or any(.closingIssuesReferences.nodes[]; .labels.pageInfo.hasNextPage)
+            then error("Incomplete labels or closing issues for #\(.number).") else . end]}]' \
     >"${WORK_DIR}/chunk-${chunk}.json"
   chunk=$((chunk + 1))
   count=0
   fields=''
 }
 for sha in $SHAS; do
-  fields="${fields} c${count}: object(oid: \"${sha}\") { ... on Commit { oid associatedPullRequests(first: 10) { nodes { ${PR_FIELDS} } } } }"
+  fields="${fields} c${count}: object(oid: \"${sha}\") { ... on Commit { oid associatedPullRequests(first: 10) { pageInfo { hasNextPage } nodes { ${PR_FIELDS} } } } }"
   count=$((count + 1))
   if ((count == CHUNK_SIZE)); then
     query_chunk

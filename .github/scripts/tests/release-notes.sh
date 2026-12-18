@@ -53,8 +53,10 @@ gh() {
       response=$(jq --arg shas "$shas" '. as $fixture
         | [$shas | split("\n")[] | select(. != "")] as $order
         | {data: {repository: (reduce range($order | length) as $i ({};
-            .["c\($i)"] = {oid: $order[$i], associatedPullRequests: {nodes:
-              [$fixture.commits[] | select(.sha == $order[$i]) | .prs[] | . + {mergeCommit: {oid: $order[$i]}}]}}))}}' \
+            ($fixture.commits[] | select(.sha == $order[$i])) as $commit |
+            .["c\($i)"] = {oid: $order[$i], associatedPullRequests: {
+              pageInfo: {hasNextPage: ($commit.more // false)},
+              nodes: [$commit.prs[] | . + {mergeCommit: {oid: $order[$i]}}]}}))}}' \
         "$RN_FIXTURE")
       ;;
     *) printf 'stub: unexpected path %s\n' "$path" >&2; return 1 ;;
@@ -160,6 +162,28 @@ test_notes_distinguish_issues_with_the_same_number_in_different_repositories() {
 ### Bug fixes
 - #9 Fix a bug' &&
     expect_equal "$(jq -r '.proposedVersion' "${WORK_DIR}/out")" '1.3.0'
+}
+
+test_notes_refuse_incomplete_metadata() {
+  local path expected
+  # GIVEN a response with another page of PRs, labels or closing issues
+  while IFS='|' read -r path expected; do
+    write_fixture "{tags: [\"v1.2.3\"], commits: [
+      commit(\"aaaaaaa1\"; [pr(20; \"Mvc: Fix\"; \"\"; []; [issue(9; \"Fix\"; [\"bug\"])])])]}
+      | .commits[0].${path} = true"
+
+    # WHEN the generator cannot see the full set
+    notes && return 1
+
+    # THEN it refuses to choose a version and identifies the incomplete response
+    expect_contains "$(cat "${WORK_DIR}/err")" "$expected" &&
+      expect_equal "$(cat "${WORK_DIR}/out")" '' || return 1
+  done <<'ROWS'
+more|Incomplete pull requests for aaaaaaa1.
+prs[0].labels.pageInfo.hasNextPage|Incomplete labels or closing issues for #20.
+prs[0].closingIssuesReferences.pageInfo.hasNextPage|Incomplete labels or closing issues for #20.
+prs[0].closingIssuesReferences.nodes[0].labels.pageInfo.hasNextPage|Incomplete labels or closing issues for #20.
+ROWS
 }
 
 test_notes_refuse_empty_breaking_lines() {
@@ -305,6 +329,7 @@ ROWS
 run_test 'labels pick the section in order of priority' test_notes_labels_pick_the_section_in_order_of_priority
 run_test 'an issue closed by two PRs appears once, with the Breaking lines of both' test_notes_issue_closed_by_two_prs_appears_once_with_the_breaking_lines_of_both
 run_test 'issues with the same number in different repositories stay distinct' test_notes_distinguish_issues_with_the_same_number_in_different_repositories
+run_test 'incomplete metadata stops version selection' test_notes_refuse_incomplete_metadata
 run_test 'empty Breaking lines identify the PR and stop the release' test_notes_refuse_empty_breaking_lines
 run_test 'the notes leave out Tests, CI, and Agents, and show a PR without its area' test_notes_leave_out_tests_ci_and_agents_and_show_a_pr_without_its_area
 run_test 'a label mismatch is reported in both directions, and nothing is written' test_notes_report_a_label_mismatch_in_both_directions_and_write_nothing
