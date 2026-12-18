@@ -72,7 +72,7 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: |
         reviewers=$(gh api "repos/${GITHUB_REPOSITORY}/environments/nuget" \
-          --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length' 2>/dev/null) || reviewers=0
+          --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length')
         if [[ "$reviewers" == 0 ]]; then
           echo "::error::The nuget environment has no required reviewer, so nothing would stop the publish job."
           exit 1
@@ -173,12 +173,12 @@ jobs:
         NOTES: ${{ needs.validate.outputs.notes }}
       run: |
         tag="v${VERSION}"
-        # A rejected run leaves its draft behind
-        gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --paginate |
-          jq -r --arg tag "$tag" '.[] | select(.draft and .name == $tag) | .id' |
-          while read -r id; do
-            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${id}"
-          done
+        draft_tags=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --paginate \
+          --jq '.[] | select(.draft) | .tag_name')
+        if grep -Fxq -- "$tag" <<<"$draft_tags"; then
+          echo "::error::A draft already uses ${tag}. Check the original run and its packages before retrying."
+          exit 1
+        fi
         id=$(jq -n --arg tag "$tag" --arg commit "$COMMIT" --arg notes "$NOTES" \
             '{tag_name: $tag, target_commitish: $commit, name: $tag, body: $notes, draft: true}' |
           gh api -X POST "repos/${GITHUB_REPOSITORY}/releases" --input - --jq '.id')
@@ -189,6 +189,11 @@ jobs:
   publish:
     needs: notes
     runs-on: ubuntu-latest
+    # Retry only the failed package in the original run. A duplicate version cannot prove the package came from this commit.
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [DomainResult.Common, DomainResult]
     # The nuget.org policy names this environment, so it refuses tokens from other jobs.
     # Its required reviewer approves the run before this job starts.
     environment: nuget
@@ -211,7 +216,13 @@ jobs:
         # The nuget.org profile name of the package owner
         user: AlexKlaus
     - name: NuGet publish
-      run: find nuget-packages -name '*.nupkg' | xargs -i dotnet nuget push {} --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+      env:
+        PACKAGE: ${{ matrix.package }}
+        VERSION: ${{ inputs.version }}
+        NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+      run: |
+        dotnet nuget push "nuget-packages/${PACKAGE}.${VERSION}.nupkg" \
+          --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
 
   # Publishing the draft creates the tag. If this job fails, re-run it: the packages are already on nuget.org.
   release:
@@ -225,6 +236,15 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         RELEASE_ID: ${{ needs.notes.outputs.release-id }}
+        VERSION: ${{ inputs.version }}
+        COMMIT: ${{ inputs.commit }}
       run: |
-        url=$(gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" -F draft=false --jq '.html_url')
+        release="repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}"
+        draft=$(gh api "$release")
+        if ! jq -e --arg tag "v${VERSION}" --arg commit "$COMMIT" \
+          '.draft and .tag_name == $tag and .target_commitish == $commit' <<<"$draft" >/dev/null; then
+          echo "::error::The draft no longer matches v${VERSION} at ${COMMIT}."
+          exit 1
+        fi
+        url=$(gh api -X PATCH "$release" -F draft=false --jq '.html_url')
         echo "Released: ${url}" >> "$GITHUB_STEP_SUMMARY"
