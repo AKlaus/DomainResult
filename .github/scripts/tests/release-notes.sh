@@ -20,7 +20,7 @@ FAILED=0
 # release. The status of the comparison with the last tag defaults to "ahead".
 FIXTURE_DEFS='
 def labels($names): {nodes: [$names[] | {name: .}]};
-def issue($number; $title; $names): {number: $number, title: $title, labels: labels($names)};
+def issue($number; $title; $names): {repository: {nameWithOwner: "acme/widgets"}, number: $number, title: $title, labels: labels($names)};
 def pr($number; $title; $body; $names; $issues):
   {number: $number, title: $title, body: $body, labels: labels($names), closingIssuesReferences: {nodes: $issues}};
 def commit($sha; $prs): {sha: $sha, prs: $prs};
@@ -142,16 +142,54 @@ test_notes_issue_closed_by_two_prs_appears_once_with_the_breaking_lines_of_both(
     expect_equal "$(jq -c '[.issues, .prs]' "${WORK_DIR}/out")" '[1,0]'
 }
 
+test_notes_distinguish_issues_with_the_same_number_in_different_repositories() {
+  # GIVEN one PR that closes two issues with the same number
+  write_fixture '{tags: ["v1.2.3"], commits: [
+    commit("aaaaaaa1"; [pr(20; "Mvc: Update"; ""; []; [
+      issue(9; "Fix a bug"; ["bug"]),
+      (issue(9; "Add a method"; ["enhancement"]) | .repository.nameWithOwner = "acme/tools")
+    ])])]}'
+
+  # WHEN the notes are written
+  notes || { cat "${WORK_DIR}/err" >&2; return 1; }
+
+  # THEN the notes link each issue in its own section
+  expect_equal "$(jq -r '.notes' "${WORK_DIR}/out")" '### New features
+- acme/tools#9 Add a method
+
+### Bug fixes
+- #9 Fix a bug' &&
+    expect_equal "$(jq -r '.proposedVersion' "${WORK_DIR}/out")" '1.3.0'
+}
+
+test_notes_refuse_empty_breaking_lines() {
+  # GIVEN an empty marker and a blank marker alongside a valid one
+  write_fixture '{tags: ["v1.2.3"], commits: [
+    commit("aaaaaaa1"; [pr(20; "Mvc: Rename"; "> **Breaking**:"; ["breaking"]; [])]),
+    commit("aaaaaaa2"; [pr(21; "Mvc: Remove"; "> **Breaking**: removed a method.\r\n> **Breaking**: \t\r\n"; []; [
+      issue(9; "Remove a method"; ["breaking"])
+    ])])]}'
+
+  # WHEN the notes are written
+  notes && return 1
+
+  # THEN the error identifies each PR, not its issue
+  expect_contains "$(cat "${WORK_DIR}/err")" '#20 has an empty **Breaking** line' &&
+    expect_contains "$(cat "${WORK_DIR}/err")" '#21 has an empty **Breaking** line' &&
+    expect_equal "$(cat "${WORK_DIR}/out")" ''
+}
+
 test_notes_leave_out_tests_ci_and_agents_and_show_a_pr_without_its_area() {
   # GIVEN an issue closed only by a CI PR, an issue closed by a CI PR and an Mvc PR,
-  # a Tests PR without an issue, an Mvc PR without an issue, and a commit without a PR
+  # Tests, Agents and Mvc PRs without issues, and a commit without a PR
   write_fixture '{tags: ["v1.2.3"], commits: [
     commit("aaaaaaa1"; [pr(20; "CI: Update"; ""; []; [issue(9; "Update CI"; ["enhancement"])])]),
     commit("aaaaaaa2"; [pr(21; "CI: Prepare"; ""; []; [issue(10; "Fix a bug"; ["bug"])])]),
     commit("aaaaaaa3"; [pr(22; "Mvc: Fix"; ""; []; [issue(10; "Fix a bug"; ["bug"])])]),
     commit("aaaaaaa4"; [pr(23; "Tests: Tidy"; ""; []; [])]),
     commit("aaaaaaa5"; []),
-    commit("aaaaaaa6"; [pr(24; "Mvc: Fix a warning"; ""; []; [])])]}'
+    commit("aaaaaaa6"; [pr(24; "Mvc: Fix a warning"; ""; []; [])]),
+    commit("aaaaaaa7"; [pr(25; "Agents: Update"; ""; []; [])])]}'
 
   # WHEN the notes are written
   notes || { cat "${WORK_DIR}/err" >&2; return 1; }
@@ -233,7 +271,7 @@ test_notes_take_the_highest_release_tag_as_numbers() {
 }
 
 test_notes_accept_or_refuse_the_version() {
-  local row version breaking expected
+  local version breaking expected
   # GIVEN a last tag of v1.2.3, with and without a breaking issue
   # WHEN each version is checked
   # THEN it is accepted, or refused with its reason
@@ -266,6 +304,8 @@ ROWS
 
 run_test 'labels pick the section in order of priority' test_notes_labels_pick_the_section_in_order_of_priority
 run_test 'an issue closed by two PRs appears once, with the Breaking lines of both' test_notes_issue_closed_by_two_prs_appears_once_with_the_breaking_lines_of_both
+run_test 'issues with the same number in different repositories stay distinct' test_notes_distinguish_issues_with_the_same_number_in_different_repositories
+run_test 'empty Breaking lines identify the PR and stop the release' test_notes_refuse_empty_breaking_lines
 run_test 'the notes leave out Tests, CI, and Agents, and show a PR without its area' test_notes_leave_out_tests_ci_and_agents_and_show_a_pr_without_its_area
 run_test 'a label mismatch is reported in both directions, and nothing is written' test_notes_report_a_label_mismatch_in_both_directions_and_write_nothing
 run_test 'notes without a line fail' test_notes_without_a_line_fail

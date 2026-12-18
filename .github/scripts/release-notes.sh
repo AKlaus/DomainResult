@@ -30,7 +30,7 @@ VERSION="${3:-}"
 # The PR fields that the notes read. A PR lists at most 20 labels and closes at most 20 issues here.
 PR_FIELDS='number title body mergeCommit { oid }
   labels(first: 20) { nodes { name } }
-  closingIssuesReferences(first: 20) { nodes { number title labels(first: 20) { nodes { name } } } }'
+  closingIssuesReferences(first: 20) { nodes { repository { nameWithOwner } number title labels(first: 20) { nodes { name } } } }'
 
 # The commits that one GraphQL request reads.
 CHUNK_SIZE=50
@@ -53,18 +53,23 @@ def section:
   elif has_label("enhancement") then "New features"
   elif has_label("bug") then "Bug fixes"
   else "Changes" end;
-def line: "- #\(.number) \(.title)" + (.lines | map("\n  - " + .) | join(""));
+def reference:
+  (if (.repo | ascii_downcase) == ($repository | ascii_downcase) then "" else .repo end) + "#\(.number)";
+def line: "- \(reference) \(.title)" + (.lines | map("\n  - " + .) | join(""));
 
 .lastTag as $lastTag
 | .version as $version
 | (.prs
     | unique_by(.number)
     | map(select(area as $area | ["Tests", "CI", "Agents"] | index([$area]) | not))
-    | map(breaking_lines as $lines
+    | map(. + {lines: breaking_lines})
+  ) as $prs
+| ($prs
+    | map(.lines as $lines
         | if (.closingIssuesReferences.nodes | length) > 0
-          then .closingIssuesReferences.nodes[] | {number, title, labels: label_names, kind: "issue", lines: $lines}
-          else {number, title: (.title | sub("^[^:]*:\\s*"; "")), labels: label_names, kind: "pr", lines: $lines} end)
-    | group_by(.number)
+          then .closingIssuesReferences.nodes[] | {repo: .repository.nameWithOwner, number, title, labels: label_names, kind: "issue", lines: $lines}
+          else {repo: $repository, number, title: (.title | sub("^[^:]*:\\s*"; "")), labels: label_names, kind: "pr", lines: $lines} end)
+    | group_by(.repo, .number)
     | map(.[0] + {lines: ([.[].lines[]] | without_repeats)})
     | map(. + {section: section})
   ) as $entries
@@ -73,12 +78,13 @@ def line: "- #\(.number) \(.title)" + (.lines | map("\n  - " + .) | join(""));
 | ($lastTag | ltrimstr("v") | split(".") | map(tonumber)) as [$major, $minor, $patch]
 | {major: "\($major + 1).0.0", minor: "\($major).\($minor + 1).0", patch: "\($major).\($minor).\($patch + 1)"} as $next
 | (if $breaking then "major" elif $features then "minor" else "patch" end) as $bump
-| ([$entries[]
+| ([$prs[] | select(.lines | index("")) | "#\(.number) has an empty **Breaking** line in its PR description."]
+   + [$entries[]
       | select((.lines | length) > 0 and (has_label("breaking") | not))
-      | "#\(.number) has a **Breaking** line in its PR description, but no `breaking` label."]
+      | "\(reference) has a **Breaking** line in its PR description, but no `breaking` label."]
    + [$entries[]
       | select((.lines | length) == 0 and has_label("breaking"))
-      | "#\(.number) has the `breaking` label, but no **Breaking** line in a PR description."]
+      | "\(reference) has the `breaking` label, but no **Breaking** line in a PR description."]
    + (if ($entries | length) == 0 then ["The notes have no line: no consumer-visible change follows \($lastTag)."] else [] end)
    + (if $version == "" then []
       elif ($version | test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$") | not) then
@@ -169,7 +175,7 @@ COMMITS=$(cat "${WORK_DIR}"/chunk-*.json | jq -s 'add')
 printf '%s' "$COMMITS" | jq -r '.[] | select(.prs | length == 0) | "WARNING: commit \(.oid[0:7]) has no PR, so the notes leave it out."' >&2
 
 RESULT=$(printf '%s' "$COMMITS" | jq --arg lastTag "$LAST_TAG" --arg commit "$COMMIT" --arg version "$VERSION" \
-  '{lastTag: $lastTag, commit: $commit, version: $version, prs: [.[].prs[]]}' | jq "$NOTES_PROGRAM")
+  '{lastTag: $lastTag, commit: $commit, version: $version, prs: [.[].prs[]]}' | jq --arg repository "$REPOSITORY" "$NOTES_PROGRAM")
 
 if printf '%s' "$RESULT" | jq -e '.errors | length > 0' >/dev/null; then
   printf '%s' "$RESULT" | jq -r '.errors[] | "ERROR: \(.)"' >&2
