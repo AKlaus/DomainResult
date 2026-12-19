@@ -151,7 +151,8 @@ jobs:
       run: bash .github/scripts/release.sh draft
 
   # One job needs one approval. It is separate from the build, which must not get the OIDC token.
-  # A retry runs every step again, and skips the packages that are already on nuget.org.
+  # A retry runs every step again. It skips a primary package that nuget.org already has from the same
+  # commit, and resubmits the symbols.
   publish:
     needs: [validate, notes]
     runs-on: ubuntu-latest

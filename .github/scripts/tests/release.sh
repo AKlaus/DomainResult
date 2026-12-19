@@ -69,7 +69,21 @@ dotnet() {
   echo "$*" >> "$WORK_DIR/writes"
   return "${PUSH_STATUS:-0}"
 }
-export -f gh dotnet
+
+# The service index, then the manifest of a published package with the status that curl -w appends.
+curl() {
+  case "${!#}" in
+    https://api.nuget.org/v3/index.json)
+      echo '{"resources":[{"@type":"PackageBaseAddress/3.0.0","@id":"https://example.org/packages/"}]}'
+      ;;
+    https://example.org/packages/domainresult.common/2.0.0/domainresult.common.nuspec | \
+    https://example.org/packages/domainresult/2.0.0/domainresult.nuspec)
+      printf '%s\n%s' "${MANIFEST:-}" "${MANIFEST_STATUS:-404}"
+      ;;
+    *) echo "Unexpected request: $*" >&2; return 1 ;;
+  esac
+}
+export -f gh dotnet curl
 
 refuse() {
   local args=("$1")
@@ -138,7 +152,15 @@ if PUSH_STATUS=1 bash "$SCRIPT" upload DomainResult.Common nupkg; then
 fi
 grep -Fq 'nuget push nuget-packages/DomainResult.Common.2.0.0.nupkg ' "$WORK_DIR/writes"
 
-# GIVEN both packages and their symbols, WHEN each one is pushed, THEN a retry can skip it on nuget.org.
+# GIVEN a package on nuget.org, WHEN a retry reaches it, THEN accept it only from the confirmed commit.
+manifest='<package><metadata><repository type="git" commit="aaaaaaa1" /></metadata></package>'
+: > "$WORK_DIR/writes"
+MANIFEST="$manifest" MANIFEST_STATUS=200 bash "$SCRIPT" upload DomainResult.Common nupkg
+[[ ! -s "$WORK_DIR/writes" ]]
+MANIFEST="${manifest/aaaaaaa1/bbbbbbb2}" MANIFEST_STATUS=200 refuse upload 'is not from the confirmed aaaaaaa1'
+MANIFEST_STATUS=503 refuse upload 'HTTP 503'
+
+# GIVEN no package on nuget.org, WHEN each one is pushed, THEN only a symbol push can skip a duplicate.
 : > "$WORK_DIR/writes"
 DRAFT=$(jq '.body |= gsub("\n"; "\r\n")' <<<"$DRAFT")
 for extension in nupkg snupkg; do
@@ -147,8 +169,8 @@ for extension in nupkg snupkg; do
 done
 diff -u - <(awk '{print $1, $2, $3, ($0 ~ / --no-symbols( |$)/ ? "primary" : "symbols"),
   ($0 ~ / --skip-duplicate( |$)/ ? "skip" : "fail")}' "$WORK_DIR/writes") <<'EXPECTED'
-nuget push nuget-packages/DomainResult.Common.2.0.0.nupkg primary skip
-nuget push nuget-packages/DomainResult.2.0.0.nupkg primary skip
+nuget push nuget-packages/DomainResult.Common.2.0.0.nupkg primary fail
+nuget push nuget-packages/DomainResult.2.0.0.nupkg primary fail
 nuget push nuget-packages/DomainResult.Common.2.0.0.snupkg symbols skip
 nuget push nuget-packages/DomainResult.2.0.0.snupkg symbols skip
 EXPECTED

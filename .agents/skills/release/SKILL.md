@@ -57,8 +57,10 @@ Each command below follows `bash .agents/skills/release/scripts/run.sh`.
   ask for a new confirmation.
 - `start` prints the run URL. If GitHub does not return it, `start` prints the page of the workflow.
 - The workflow requires a successful CI run for the commit.
-- If publication fails, retry only the failed jobs in the original run. The retry skips the
-  packages that are already on nuget.org. A new run cannot reuse the draft.
+- If publication fails, retry only the failed jobs in the original run. A new run cannot
+  reuse the draft. A `publish` retry skips a primary package that nuget.org already has from the same
+  commit, and resubmits the symbols. If a push fails because the version exists, nuget.org can still be
+  indexing it: wait a few minutes, then retry.
 
 ## Setup
 
