@@ -98,6 +98,8 @@ done
 
 # GIVEN an existing draft or incomplete listing, WHEN creating a draft, THEN never replace it.
 RELEASES='[{"draft":true,"tag_name":"v2.0.0"}]' refuse draft 'A draft already uses v2.0.0'
+grep -Fq 'If the original run uploaded no packages, delete the draft and start again.' "$WORK_DIR/log"
+grep -Fq 'Otherwise, rerun the failed jobs of the original run.' "$WORK_DIR/log"
 FAILED_LOOKUP='releases?' refuse draft 'Lookup failed'
 NOTES='' refuse draft 'Missing validated release notes'
 bash "$SCRIPT" draft

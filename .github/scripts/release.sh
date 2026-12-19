@@ -40,7 +40,7 @@ create_draft() {
   local draft_tags id
   draft_tags=$(gh api "$repo/releases?per_page=100" --paginate --jq '.[] | select(.draft) | .tag_name')
   if grep -Fxq -- "$tag" <<<"$draft_tags"; then
-    fail "A draft already uses ${tag}. Check the original run and its packages before retrying."
+    fail "A draft already uses ${tag}. If the original run uploaded no packages, delete the draft and start again. Otherwise, rerun the failed jobs of the original run."
   fi
   id=$(release_payload true | gh api -X POST "$repo/releases" --input - --jq '.id')
   echo "release-id=${id}" >> "$GITHUB_OUTPUT"
