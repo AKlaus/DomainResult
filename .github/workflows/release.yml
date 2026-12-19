@@ -1,18 +1,81 @@
 name: Release
+# The version shows in the run list and on the approval page of the nuget environment
+run-name: Release v${{ inputs.version }}
 
+# A run releases one version from one commit of master. The release skill starts it, after the
+# maintainer confirms the version, the commit, and the notes. Nothing reaches nuget.org before the
+# maintainer approves the publish-common job.
 on:
-  push:
-    tags:
-    - '*.*.*'
-  # A manual run builds, tests and packs, but does not publish to nuget.org
   workflow_dispatch:
+    inputs:
+      version:
+        description: The version to release, without the v, such as 4.0.0
+        required: true
+        type: string
+      commit:
+        description: The full SHA of the master commit that the maintainer confirmed
+        required: true
+        type: string
 
-permissions:
-  contents: read
+# Each job names the permissions it needs
+permissions: {}
+
+# One release at a time. A second run waits, so it reads the tags that the first one created.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  build:
+  validate:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # The CI run of the commit, and the protection of the nuget environment
+      actions: read
+      # The PRs since the last release, and the issues that they close
+      issues: read
+      pull-requests: read
+    outputs:
+      notes: ${{ steps.notes.outputs.notes }}
+      last-tag: ${{ steps.notes.outputs.last-tag }}
+
+    steps:
+    - &checkout-scripts
+      name: Checkout release scripts
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+        sparse-checkout-cone-mode: false
+        sparse-checkout: /.github/scripts/*.sh
+
+    - name: Check the commit, CI run and nuget environment
+      env:
+        GH_TOKEN: ${{ github.token }}
+        COMMIT: ${{ inputs.commit }}
+      run: bash .github/scripts/release.sh validate
+
+    # The script also checks the version and the labels, and fails with the reasons
+    - name: Write the release notes
+      id: notes
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ inputs.version }}
+        COMMIT: ${{ inputs.commit }}
+      run: |
+        result=$(bash .github/scripts/release-notes.sh "$GITHUB_REPOSITORY" "$COMMIT" "$VERSION")
+        delimiter="notes_$(openssl rand -hex 16)"
+        {
+          echo "notes<<${delimiter}"
+          jq -r '.notes' <<<"$result"
+          echo "$delimiter"
+          echo "last-tag=$(jq -r '.lastTag' <<<"$result")"
+        } >>"$GITHUB_OUTPUT"
+
+  build:
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
     - name: Checkout
@@ -31,12 +94,16 @@ jobs:
           10.x
           11.x
 
-    # Package validation compares the packages with the release before this commit.
-    # MSBuild reads the variable as a property in the restore, build and pack steps.
-    - name: Set the package validation baseline
+    # Package validation compares the packages with the last release, the one that validate found.
+    # MSBuild reads the variable as a property in the restore, build and pack steps. The local tag
+    # then gives MinVer the version; it never leaves the runner.
+    - name: Set the version
+      env:
+        VERSION: ${{ inputs.version }}
+        LAST_TAG: ${{ needs.validate.outputs.last-tag }}
       run: |
-        previous=$(git describe --tags --abbrev=0 --match 'v*.*.*' HEAD^)
-        echo "PackageValidationBaselineVersion=${previous#v}" >> "$GITHUB_ENV"
+        echo "PackageValidationBaselineVersion=${LAST_TAG#v}" >> "$GITHUB_ENV"
+        git tag "v${VERSION}"
 
     - name: Install dependencies
       run: dotnet restore
@@ -58,18 +125,42 @@ jobs:
         name: nuget-packages
         path: nuget-packages/**/*
 
-  # A separate job keeps the OIDC token away from the restore, build and test steps.
-  publish:
-    needs: build
-    if: github.event_name == 'push'
+  # The draft exists before the approval, so the maintainer approves the packages and the notes together
+  notes:
+    needs: [validate, build]
     runs-on: ubuntu-latest
-    # The nuget.org policy names this environment, so it refuses tokens from other jobs
-    environment: nuget
     permissions:
-      # Trusted publishing on nuget.org needs the GitHub OIDC token
-      id-token: write
+      contents: write
+    outputs:
+      release-id: ${{ steps.draft.outputs.release-id }}
 
     steps:
+    - *checkout-scripts
+    - name: Create the draft release
+      id: draft
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ inputs.version }}
+        COMMIT: ${{ inputs.commit }}
+        NOTES: ${{ needs.validate.outputs.notes }}
+      run: bash .github/scripts/release.sh draft
+
+  # Separate jobs keep OIDC away from the build and allow retries without pushing a successful package twice.
+  publish-common:
+    needs: [validate, notes]
+    runs-on: ubuntu-latest
+    environment: nuget
+    permissions: &publish-permissions
+      # Use push access to check the unpublished draft before each upload.
+      contents: write
+      # Trusted publishing on nuget.org needs the GitHub OIDC token
+      id-token: write
+    env:
+      PACKAGE: DomainResult.Common
+      EXTENSION: nupkg
+
+    steps: &publish-steps
+    - *checkout-scripts
     - name: Download packages
       uses: actions/download-artifact@v8
       with:
@@ -83,5 +174,55 @@ jobs:
       with:
         # The nuget.org profile name of the package owner
         user: AlexKlaus
-    - name: NuGet publish
-      run: find nuget-packages -name '*.nupkg' | xargs -i dotnet nuget push {} --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+    - name: Check the draft and upload the package
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_ID: ${{ needs.notes.outputs.release-id }}
+        VERSION: ${{ inputs.version }}
+        COMMIT: ${{ inputs.commit }}
+        NOTES: ${{ needs.validate.outputs.notes }}
+        NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+      run: bash .github/scripts/release.sh upload
+
+  # DomainResult requires the same version of DomainResult.Common.
+  publish:
+    needs: [validate, notes, publish-common]
+    runs-on: ubuntu-latest
+    environment: nuget
+    permissions: *publish-permissions
+    env:
+      PACKAGE: DomainResult
+      EXTENSION: nupkg
+    steps: *publish-steps
+
+  symbols:
+    needs: [validate, notes, publish]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [DomainResult.Common, DomainResult]
+    environment: nuget
+    permissions: *publish-permissions
+    env:
+      PACKAGE: ${{ matrix.package }}
+      EXTENSION: snupkg
+    steps: *publish-steps
+
+  # If publication fails after tag creation, rerun only this job. The packages are already on nuget.org.
+  release:
+    needs: [validate, notes, symbols]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+    - *checkout-scripts
+    - name: Check the draft, create the tag and publish the release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_ID: ${{ needs.notes.outputs.release-id }}
+        VERSION: ${{ inputs.version }}
+        COMMIT: ${{ inputs.commit }}
+        NOTES: ${{ needs.validate.outputs.notes }}
+      run: bash .github/scripts/release.sh release
