@@ -208,7 +208,7 @@ jobs:
       EXTENSION: snupkg
     steps: *publish-steps
 
-  # Publishing the draft creates the tag. If this job fails, re-run it: the packages are already on nuget.org.
+  # If publication fails after tag creation, rerun only this job. The packages are already on nuget.org.
   release:
     needs: [validate, notes, symbols]
     runs-on: ubuntu-latest
@@ -217,7 +217,7 @@ jobs:
 
     steps:
     - *checkout-scripts
-    - name: Check the draft and publish the release
+    - name: Check the draft, create the tag and publish the release
       env:
         GH_TOKEN: ${{ github.token }}
         RELEASE_ID: ${{ needs.notes.outputs.release-id }}

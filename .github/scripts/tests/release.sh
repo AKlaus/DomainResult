@@ -15,7 +15,7 @@ export PACKAGE=DomainResult.Common EXTENSION=nupkg
 export CI_RUNS='{"workflow_runs":[{"conclusion":"success"}]}'
 export SETTINGS='{"protection_rules":[{"type":"required_reviewers","reviewers":[{"type":"User"}]}],"deployment_branch_policy":{"custom_branch_policies":true}}'
 export POLICIES='{"total_count":1,"branch_policies":[{"type":"branch","name":"master"}]}'
-export RELEASES='[]' REFS='[{"ref":"refs/tags/v2.0.01"}]'
+export RELEASES='[]' REFS='[{"ref":"refs/tags/v2.0.01","object":{"sha":"bbbbbbb2"}}]'
 
 # Apply the actual gh --jq filters. A failed lookup can still produce partial output.
 gh() {
@@ -29,9 +29,21 @@ gh() {
     */git/matching-refs/tags/v2.0.0) response="$REFS" ;;
     -X)
       echo "$3" >> "$WORK_DIR/writes"
-      case "$3" in
-        POST) cat > "$WORK_DIR/created"; response='{"id":17}' ;;
-        PATCH)
+      case "$3:$4" in
+        POST:*/releases) cat > "$WORK_DIR/created"; response='{"id":17}' ;;
+        POST:*/git/refs)
+          if [[ -n "${TAG_AT_CREATE:-}" ]]; then
+            echo "Tag already created at $TAG_AT_CREATE" >&2
+            return 1
+          fi
+          printf '%s\n' "$@" > "$WORK_DIR/tag"
+          return 0
+          ;;
+        PATCH:*/releases/17)
+          if [[ "${FAIL_PUBLISH:-}" == true ]]; then
+            echo 'Publication failed' >&2
+            return 1
+          fi
           jq --argjson current "$DRAFT_AT_PATCH" '$current + .' > "$WORK_DIR/published"
           response='{"html_url":"https://example.org/release"}'
           ;;
@@ -101,10 +113,14 @@ for operation in upload publish; do
     DRAFT=$(jq "$change" <<<"$DRAFT") refuse "$operation" 'draft no longer matches'
   done
   NOTES='' refuse "$operation" 'Missing validated release notes'
-  REFS='[{"ref":"refs/tags/v2.0.0"}]' refuse "$operation" 'tag v2.0.0 already exists'
   FAILED_LOOKUP='releases/17' refuse "$operation" 'Lookup failed'
   FAILED_LOOKUP='matching-refs' refuse "$operation" 'Lookup failed'
 done
+
+# Even the confirmed tag must not exist before package uploads.
+confirmed_tag='[{"ref":"refs/tags/v2.0.0","object":{"sha":"aaaaaaa1"}}]'
+REFS="$confirmed_tag" refuse upload 'tag v2.0.0 already exists'
+REFS='[{"ref":"refs/tags/v2.0.0","object":{"sha":"bbbbbbb2"}}]' refuse publish 'points to bbbbbbb2, not the confirmed aaaaaaa1'
 
 # GIVEN a failed Common upload, WHEN the job exits, THEN dependent jobs must see the failure.
 if PUSH_STATUS=1 bash "$SCRIPT" upload; then
@@ -132,10 +148,31 @@ nuget push nuget-packages/DomainResult.2.0.0.snupkg symbols
 nuget push nuget-packages/DomainResult.Common.2.0.0.snupkg symbols
 EXPECTED
 
+# GIVEN no tag at lookup, WHEN another writer creates it, THEN leave the draft unpublished.
+: > "$WORK_DIR/writes"
+if TAG_AT_CREATE=bbbbbbb2 bash "$SCRIPT" publish 2>"$WORK_DIR/log"; then
+  echo 'Publication succeeded despite a conflicting tag.' >&2
+  exit 1
+fi
+grep -Fq 'Tag already created at bbbbbbb2' "$WORK_DIR/log"
+[[ $(cat "$WORK_DIR/writes") == POST ]]
+
+# GIVEN a successful tag creation, WHEN publication fails, THEN the retry must reuse that exact tag.
+: > "$WORK_DIR/writes"
+if FAIL_PUBLISH=true bash "$SCRIPT" publish 2>"$WORK_DIR/log"; then
+  echo 'The failed publication returned success.' >&2
+  exit 1
+fi
+grep -Fq 'Publication failed' "$WORK_DIR/log"
+grep -Fxq 'ref=refs/tags/v2.0.0' "$WORK_DIR/tag"
+grep -Fxq 'sha=aaaaaaa1' "$WORK_DIR/tag"
+REFS="$confirmed_tag"
+
 # GIVEN a draft that passed the check, WHEN someone edits it before PATCH, THEN publish the validated release.
 DRAFT_AT_PATCH=$(jq '.tag_name = "v2.0.1" | .target_commitish = "bbbbbbb2" | .body = "Edited notes" | .prerelease = true' <<<"$DRAFT")
 export DRAFT_AT_PATCH
 bash "$SCRIPT" publish
+[[ $(cat "$WORK_DIR/writes") == $'POST\nPATCH\nPATCH' ]]
 jq -e --arg notes "$NOTES" '.draft == false and .prerelease == false and .tag_name == "v2.0.0"
   and .target_commitish == "aaaaaaa1" and .body == $notes' "$WORK_DIR/published" >/dev/null
 printf 'Release safeguards passed.\n'

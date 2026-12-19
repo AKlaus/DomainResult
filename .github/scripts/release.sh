@@ -48,19 +48,13 @@ create_draft() {
 }
 
 check_draft() {
-  local draft refs
+  local draft
   draft=$(gh api "$repo/releases/${RELEASE_ID}")
   jq -e --arg tag "$tag" --arg commit "$COMMIT" --arg notes "$NOTES" '
     def lf: gsub("\r\n"; "\n");
     .draft and .prerelease == false and .tag_name == $tag and .target_commitish == $commit
     and (.body | lf) == ($notes | lf)' \
     <<<"$draft" >/dev/null || fail "The draft no longer matches the validated release for ${tag} at ${COMMIT}."
-
-  # GitHub ignores target_commitish when the tag already exists.
-  refs=$(gh api "$repo/git/matching-refs/tags/${tag}" --paginate --jq '.[].ref')
-  if grep -Fxq -- "refs/tags/${tag}" <<<"$refs"; then
-    fail "The tag ${tag} already exists. Check its commit before continuing."
-  fi
 }
 
 if [[ "${1:?Missing release operation}" == validate ]]; then
@@ -72,20 +66,33 @@ tag="v${VERSION}"
 : "${NOTES:?Missing validated release notes}"
 
 case "$1" in
-  draft) create_draft ;;
-  upload)
-    check_draft
-    options=(--api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json)
-    if [[ "$EXTENSION" == nupkg ]]; then
-      options+=(--no-symbols)
-    fi
-    dotnet nuget push "nuget-packages/${PACKAGE}.${VERSION}.${EXTENSION}" "${options[@]}"
-    ;;
-  publish)
-    check_draft
-    # A maintainer can edit the draft between the check and the update.
-    url=$(release_payload false | gh api -X PATCH "$repo/releases/${RELEASE_ID}" --input - --jq '.html_url')
-    echo "Released: ${url}" >> "$GITHUB_STEP_SUMMARY"
-    ;;
+  draft) create_draft; exit 0 ;;
+  upload|publish) check_draft ;;
   *) fail "Unknown release operation: $1" ;;
 esac
+
+ref="refs/tags/${tag}"
+tag_sha=$(gh api "$repo/git/matching-refs/tags/${tag}" --paginate |
+  jq -r --arg ref "$ref" '.[] | select(.ref == $ref) | .object.sha')
+
+if [[ "$1" == upload ]]; then
+  [[ -z "$tag_sha" ]] || fail "The tag ${tag} already exists. Check its commit before continuing."
+  options=(--api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json)
+  if [[ "$EXTENSION" == nupkg ]]; then
+    options+=(--no-symbols)
+  fi
+  dotnet nuget push "nuget-packages/${PACKAGE}.${VERSION}.${EXTENSION}" "${options[@]}"
+  exit 0
+fi
+
+# GitHub ignores target_commitish for existing tags. Create the ref without overwriting a concurrent writer.
+# If publication failed after creation, a retry can reuse the tag at the confirmed commit.
+if [[ -z "$tag_sha" ]]; then
+  gh api -X POST "$repo/git/refs" -f ref="$ref" -f sha="$COMMIT" --silent
+elif [[ "$tag_sha" != "$COMMIT" ]]; then
+  fail "The tag ${tag} points to ${tag_sha}, not the confirmed ${COMMIT}."
+fi
+
+# A maintainer can edit the draft between the check and the update.
+url=$(release_payload false | gh api -X PATCH "$repo/releases/${RELEASE_ID}" --input - --jq '.html_url')
+echo "Released: ${url}" >> "$GITHUB_STEP_SUMMARY"
