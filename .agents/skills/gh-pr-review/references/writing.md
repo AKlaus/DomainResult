@@ -19,6 +19,9 @@ check that it needs. Nothing else, and no list of changed files. A reviewer must
 - Headings are `###`. Use a table only for three or more parallel facts, a `- [ ]` task list
   only for follow-up work, and a `>` call-out only for a **Breaking** change. Fold long detail
   into `<details>`.
+- Write each **Breaking** change as one line that starts with `> **Breaking**:` and holds the
+  whole text. Give each break its own line. The release notes copy these lines, and they read
+  nothing past the end of a line.
 - End with `_-- AI Assistant_` on its own line. Add no other attribution, such as a
   "Generated with" line, even when your tool proposes one.
 

@@ -69,9 +69,9 @@ gh() {
 }
 export -f gh
 
-# notes [version] — run the script for the fixture; stdout and stderr go to the named files.
+# notes [version [notes_sha256]] — run the script for the fixture; stdout and stderr go to the named files.
 notes() {
-  bash "$NOTES_SCRIPT" acme/widgets "$(jq -r '.commits[-1].sha' "$RN_FIXTURE")" "${1:-}" \
+  bash "$NOTES_SCRIPT" acme/widgets "$(jq -r '.commits[-1].sha' "$RN_FIXTURE")" "${1:-}" ${2+"$2"} \
     >"${WORK_DIR}/out" 2>"${WORK_DIR}/err"
 }
 
@@ -342,6 +342,30 @@ test_notes_accept_or_refuse_the_version() {
 ROWS
 }
 
+test_notes_refuse_notes_that_the_maintainer_did_not_confirm() {
+  local digest
+  # GIVEN the digest of the confirmed notes
+  write_fixture '{tags: ["v1.2.3"], commits: [
+    commit("aaaaaaa1"; [pr(20; "Mvc: Fix"; ""; []; [issue(9; "Fix"; ["bug"])])])]}'
+  notes || { cat "${WORK_DIR}/err" >&2; return 1; }
+  digest=$(jq -r '.notesSha256' "${WORK_DIR}/out")
+  expect_equal "$digest" "$(printf '### Bug fixes\n- #9 Fix' | openssl dgst -sha256 -r | cut -d ' ' -f 1)" || return 1
+
+  # WHEN the notes are unchanged, THEN the script accepts them
+  notes 1.2.4 "$digest" || { cat "${WORK_DIR}/err" >&2; return 1; }
+
+  # WHEN the digest is empty, THEN the script does not skip the check
+  notes 1.2.4 '' && return 1
+  expect_contains "$(cat "${WORK_DIR}/err")" 'The release notes changed after the confirmation.' || return 1
+
+  # WHEN the issue is renamed, THEN the script refuses the notes and prints none
+  write_fixture '{tags: ["v1.2.3"], commits: [
+    commit("aaaaaaa1"; [pr(20; "Mvc: Fix"; ""; []; [issue(9; "Fix it"; ["bug"])])])]}'
+  notes 1.2.4 "$digest" && return 1
+  expect_contains "$(cat "${WORK_DIR}/err")" 'The release notes changed after the confirmation.' &&
+    expect_equal "$(cat "${WORK_DIR}/out")" ''
+}
+
 run_test 'labels pick the section in order of priority' test_notes_labels_pick_the_section_in_order_of_priority
 run_test 'an issue closed by two PRs appears once, with the Breaking lines of both' test_notes_issue_closed_by_two_prs_appears_once_with_the_breaking_lines_of_both
 run_test 'issues with the same number in different repositories stay distinct' test_notes_distinguish_issues_with_the_same_number_in_different_repositories
@@ -355,6 +379,7 @@ run_test 'a commit that does not follow the last tag is refused' test_notes_refu
 run_test 'more commits than one request holds are all read' test_notes_read_more_commits_than_one_request_holds
 run_test 'the last release is the highest tag, compared as numbers' test_notes_take_the_highest_release_tag_as_numbers
 run_test 'the version is accepted or refused' test_notes_accept_or_refuse_the_version
+run_test 'notes that the maintainer did not confirm are refused' test_notes_refuse_notes_that_the_maintainer_did_not_confirm
 
 printf '\n%d passed, %d failed\n' "$PASSED" "$FAILED"
 ((FAILED == 0))

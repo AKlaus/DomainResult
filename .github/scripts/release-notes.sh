@@ -2,7 +2,7 @@
 # release-notes.sh — the release notes of the commits since the last release, and the check of the
 # version to release.
 #
-# Usage: bash .github/scripts/release-notes.sh <OWNER/REPO> <COMMIT> [VERSION]
+# Usage: bash .github/scripts/release-notes.sh <OWNER/REPO> <COMMIT> [VERSION [NOTES_SHA256]]
 #
 # COMMIT is a SHA on the default branch. VERSION is <major>.<minor>.<patch>, without the "v". The
 # script reads GitHub through `gh api`, with the token in GH_TOKEN, and prints one JSON object:
@@ -14,9 +14,11 @@
 #   version          VERSION, or the proposed version without one
 #   issues, prs      the number of issue lines and PR lines in the notes
 #   notes            the release body in Markdown, which starts at the first section
+#   notesSha256      the SHA-256 of notes
 #
 # It exits 1, prints nothing on stdout, and lists every reason on stderr when a label mismatch
-# exists, the notes have no line, or VERSION is not accepted.
+# exists, the notes have no line, or VERSION is not accepted. It also fails when the notes do not match
+# NOTES_SHA256, the notesSha256 of the notes that the maintainer confirmed.
 #
 # The release workflow and the release skill both run it, so it must run on bash 3.2 and jq 1.7.1,
 # the macOS defaults. Its tests: bash .github/scripts/tests/release-notes.sh
@@ -189,4 +191,9 @@ if printf '%s' "$RESULT" | jq -e '.errors | length > 0' >/dev/null; then
   printf '%s' "$RESULT" | jq -r '.errors[] | "ERROR: \(.)"' >&2
   exit 1
 fi
-printf '%s' "$RESULT" | jq 'del(.errors)'
+# An issue or PR can change after the confirmation, while the commit and the version stay the same.
+NOTES_SHA256=$(printf '%s' "$RESULT" | jq -bj '.notes' | openssl dgst -sha256 -r | cut -d ' ' -f 1)
+if (($# >= 4)) && [[ "$4" != "$NOTES_SHA256" ]]; then
+  fail 'The release notes changed after the confirmation. Run prepare again.'
+fi
+printf '%s' "$RESULT" | jq --arg sha256 "$NOTES_SHA256" 'del(.errors) | .notesSha256 = $sha256'
