@@ -31,7 +31,10 @@ gh() {
       echo "$3" >> "$WORK_DIR/writes"
       case "$3" in
         POST) cat > "$WORK_DIR/created"; response='{"id":17}' ;;
-        PATCH) printf '%s\n' "$@" > "$WORK_DIR/patch"; response='{"html_url":"https://example.org/release"}' ;;
+        PATCH)
+          jq --argjson current "$DRAFT_AT_PATCH" '$current + .' > "$WORK_DIR/published"
+          response='{"html_url":"https://example.org/release"}'
+          ;;
         *) return 1 ;;
       esac
       ;;
@@ -89,11 +92,12 @@ bash "$SCRIPT" draft
 grep -Fxq 'release-id=17' "$GITHUB_OUTPUT"
 DRAFT=$(cat "$WORK_DIR/created")
 export DRAFT
-jq -e --arg notes "$NOTES" '.draft and .tag_name == "v2.0.0" and .target_commitish == "aaaaaaa1" and .body == $notes' <<<"$DRAFT" >/dev/null
+jq -e --arg notes "$NOTES" '.draft and .prerelease == false and .tag_name == "v2.0.0"
+  and .target_commitish == "aaaaaaa1" and .body == $notes' <<<"$DRAFT" >/dev/null
 
 # GIVEN the draft from this run, WHEN the target or notes change, THEN block both kinds of publication.
 for operation in upload publish; do
-  for change in '.draft = false' '.tag_name = "v2.0.1"' '.target_commitish = "bbbbbbb2"' '.body = "Edited notes"'; do
+  for change in '.draft = false' '.prerelease = true' '.tag_name = "v2.0.1"' '.target_commitish = "bbbbbbb2"' '.body = "Edited notes"'; do
     DRAFT=$(jq "$change" <<<"$DRAFT") refuse "$operation" 'draft no longer matches'
   done
   NOTES='' refuse "$operation" 'Missing validated release notes'
@@ -109,20 +113,29 @@ if PUSH_STATUS=1 bash "$SCRIPT" upload; then
 fi
 grep -Fq 'nuget push nuget-packages/DomainResult.Common.2.0.0.nupkg ' "$WORK_DIR/writes"
 
-# GIVEN a successful primary upload, WHEN symbols fail, THEN retry only the symbol package.
+# GIVEN both primary packages, WHEN one symbol upload fails, THEN retry only that symbol package.
 : > "$WORK_DIR/writes"
 DRAFT=$(jq '.body |= gsub("\n"; "\r\n")' <<<"$DRAFT")
 bash "$SCRIPT" upload
+PACKAGE=DomainResult bash "$SCRIPT" upload
 if EXTENSION=snupkg PUSH_STATUS=1 bash "$SCRIPT" upload; then
   echo 'The failed symbol upload returned success.' >&2
   exit 1
 fi
+PACKAGE=DomainResult EXTENSION=snupkg bash "$SCRIPT" upload
 EXTENSION=snupkg bash "$SCRIPT" upload
-[[ $(grep -Fc 'DomainResult.Common.2.0.0.nupkg ' "$WORK_DIR/writes") == 1 ]]
-[[ $(grep -Fc 'DomainResult.Common.2.0.0.snupkg ' "$WORK_DIR/writes") == 2 ]]
-grep -q 'nupkg .*--no-symbols' "$WORK_DIR/writes"
-[[ $(grep -c -- '--no-symbols' "$WORK_DIR/writes") == 1 ]]
+diff -u - <(awk '{print $1, $2, $3, ($0 ~ / --no-symbols( |$)/ ? "primary" : "symbols")}' "$WORK_DIR/writes") <<'EXPECTED'
+nuget push nuget-packages/DomainResult.Common.2.0.0.nupkg primary
+nuget push nuget-packages/DomainResult.2.0.0.nupkg primary
+nuget push nuget-packages/DomainResult.Common.2.0.0.snupkg symbols
+nuget push nuget-packages/DomainResult.2.0.0.snupkg symbols
+nuget push nuget-packages/DomainResult.Common.2.0.0.snupkg symbols
+EXPECTED
+
+# GIVEN a draft that passed the check, WHEN someone edits it before PATCH, THEN publish the validated release.
+DRAFT_AT_PATCH=$(jq '.tag_name = "v2.0.1" | .target_commitish = "bbbbbbb2" | .body = "Edited notes" | .prerelease = true' <<<"$DRAFT")
+export DRAFT_AT_PATCH
 bash "$SCRIPT" publish
-grep -Fxq 'draft=false' "$WORK_DIR/patch"
-[[ $(cat "$WORK_DIR/patch") == *"body=$NOTES"* ]]
+jq -e --arg notes "$NOTES" '.draft == false and .prerelease == false and .tag_name == "v2.0.0"
+  and .target_commitish == "aaaaaaa1" and .body == $notes' "$WORK_DIR/published" >/dev/null
 printf 'Release safeguards passed.\n'

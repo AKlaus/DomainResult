@@ -30,15 +30,19 @@ validate() {
     <<<"$policies" >/dev/null || fail 'Set a single branch rule for master in the nuget environment.'
 }
 
+release_payload() {
+  jq -n --arg tag "$tag" --arg commit "$COMMIT" --arg notes "$NOTES" --argjson draft "$1" '
+    {tag_name: $tag, target_commitish: $commit, body: $notes, draft: $draft, prerelease: false}
+    | if $draft then .name = $tag else . end'
+}
+
 create_draft() {
   local draft_tags id
   draft_tags=$(gh api "$repo/releases?per_page=100" --paginate --jq '.[] | select(.draft) | .tag_name')
   if grep -Fxq -- "$tag" <<<"$draft_tags"; then
     fail "A draft already uses ${tag}. Check the original run and its packages before retrying."
   fi
-  id=$(jq -n --arg tag "$tag" --arg commit "$COMMIT" --arg notes "$NOTES" \
-      '{tag_name: $tag, target_commitish: $commit, name: $tag, body: $notes, draft: true}' |
-    gh api -X POST "$repo/releases" --input - --jq '.id')
+  id=$(release_payload true | gh api -X POST "$repo/releases" --input - --jq '.id')
   echo "release-id=${id}" >> "$GITHUB_OUTPUT"
   printf '## %s\n\n%s\n' "$tag" "$NOTES" >> "$GITHUB_STEP_SUMMARY"
 }
@@ -48,7 +52,8 @@ check_draft() {
   draft=$(gh api "$repo/releases/${RELEASE_ID}")
   jq -e --arg tag "$tag" --arg commit "$COMMIT" --arg notes "$NOTES" '
     def lf: gsub("\r\n"; "\n");
-    .draft and .tag_name == $tag and .target_commitish == $commit and (.body | lf) == ($notes | lf)' \
+    .draft and .prerelease == false and .tag_name == $tag and .target_commitish == $commit
+    and (.body | lf) == ($notes | lf)' \
     <<<"$draft" >/dev/null || fail "The draft no longer matches the validated release for ${tag} at ${COMMIT}."
 
   # GitHub ignores target_commitish when the tag already exists.
@@ -78,8 +83,8 @@ case "$1" in
     ;;
   publish)
     check_draft
-    # Publish the validated body even if the draft changes between the read and the update.
-    url=$(gh api -X PATCH "$repo/releases/${RELEASE_ID}" -F draft=false -f body="$NOTES" --jq '.html_url')
+    # A maintainer can edit the draft between the check and the update.
+    url=$(release_payload false | gh api -X PATCH "$repo/releases/${RELEASE_ID}" --input - --jq '.html_url')
     echo "Released: ${url}" >> "$GITHUB_STEP_SUMMARY"
     ;;
   *) fail "Unknown release operation: $1" ;;
