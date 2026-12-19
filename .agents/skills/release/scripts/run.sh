@@ -2,8 +2,8 @@
 # scripts/run.sh — Single entry point of the release skill. Agents always use this script.
 #
 # Usage:
-#   bash .agents/skills/release/scripts/run.sh prepare [version]          # the next release; changes nothing
-#   bash .agents/skills/release/scripts/run.sh start <version> <commit>   # run release.yml on master
+#   bash .agents/skills/release/scripts/run.sh prepare [version]                         # the next release; changes nothing
+#   bash .agents/skills/release/scripts/run.sh start <version> <commit> <notes_sha256>   # run release.yml on master
 #
 # The token comes from the lookup of the gh-pr-review skill, and the repository from its
 # PROJECT_CFG.md. The GitHub calls go through `gh api`, with the token in GH_TOKEN. Both actions run
@@ -32,13 +32,13 @@ plural() {
   if (($1 == 1)); then printf '%s %s' "$1" "$2"; else printf '%s %ss' "$1" "$2"; fi
 }
 
-ACTION="${1:?Usage: bash .agents/skills/release/scripts/run.sh <prepare [version] | start <version> <commit>>}"
+ACTION="${1:?Usage: bash .agents/skills/release/scripts/run.sh <prepare [version] | start <version> <commit> <notes_sha256>>}"
 shift
 
 case "$ACTION" in
   prepare) (($# <= 1)) || fail "prepare takes at most 1 argument, but received $#." ;;
   start)
-    (($# == 2)) || fail "start takes 2 arguments, <version> <commit>, but received $#."
+    (($# == 3)) || fail "start takes 3 arguments, <version> <commit> <notes_sha256>, but received $#."
     [[ -n "$1" ]] || fail "start requires a version."
     ;;
   *) fail "Unknown action '${ACTION}'. Valid: prepare | start" ;;
@@ -77,19 +77,22 @@ case "$ACTION" in
     printf 'Proposed version: %s\n' "$(jq -br '.proposedVersion' <<<"$RESULT")"
     printf 'Release v%s from %s (last release %s, %s)?\n' \
       "$VERSION" "${BRANCH_HEAD:0:7}" "$(jq -br '.lastTag' <<<"$RESULT")" "$COUNTS"
-    printf 'After the confirmation: bash .agents/skills/release/scripts/run.sh start %s %s\n' "$VERSION" "$BRANCH_HEAD"
+    printf 'After the confirmation: bash .agents/skills/release/scripts/run.sh start %s %s %s\n' \
+      "$VERSION" "$BRANCH_HEAD" "$(jq -br '.notesSha256' <<<"$RESULT")"
     ;;
   start)
     VERSION="$1"
     COMMIT="$2"
+    NOTES_SHA256="$3"
     [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || fail "'${COMMIT}' is not a full commit SHA."
     if [[ "$BRANCH_HEAD" != "$COMMIT" ]]; then
       fail "${BRANCH} moved to ${BRANCH_HEAD} after the confirmation. Run prepare again."
     fi
-    # Reject invalid notes or versions before dispatch.
-    bash "$NOTES_SCRIPT" "$GITHUB_REPOSITORY" "$COMMIT" "$VERSION" >/dev/null
+    # Reject changed notes, invalid notes or versions before dispatch. The validate job checks them again.
+    bash "$NOTES_SCRIPT" "$GITHUB_REPOSITORY" "$COMMIT" "$VERSION" "$NOTES_SHA256" >/dev/null
     RESPONSE=$(gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/${WORKFLOW}/dispatches" \
-      -f ref="$BRANCH" -f "inputs[version]=${VERSION}" -f "inputs[commit]=${COMMIT}" -F return_run_details=true)
+      -f ref="$BRANCH" -f "inputs[version]=${VERSION}" -f "inputs[commit]=${COMMIT}" \
+      -f "inputs[notes_sha256]=${NOTES_SHA256}" -F return_run_details=true)
     URL=$(jq -br '.html_url // empty' <<<"$RESPONSE")
     printf 'Started the release of v%s: %s\n' "$VERSION" \
       "${URL:-https://github.com/${GITHUB_REPOSITORY}/actions/workflows/${WORKFLOW}}"

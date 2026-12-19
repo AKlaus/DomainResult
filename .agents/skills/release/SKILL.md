@@ -14,8 +14,8 @@ publishes to nuget.org, and creates the tag. This skill only starts it.
 - Every GitHub call goes through `bash .agents/skills/release/scripts/run.sh <action>`, run from
   the repository root. Never call the API, `gh`, or `.github/scripts/release-notes.sh` directly.
 - Never run `start` without an explicit confirmation from the maintainer in the same session, for
-  that version and that commit. A confirmation of another version or an earlier `prepare` does not
-  count.
+  that version, that commit, and those notes. A confirmation of another version or an earlier
+  `prepare` does not count.
 - Never push a tag, create a release, or approve the `publish` job. The workflow and the
   maintainer do that.
 - If an action fails, report the failure and its likely cause. For a missing or rejected token,
@@ -43,7 +43,7 @@ Each command below follows `bash .agents/skills/release/scripts/run.sh`.
 | Goal | Command |
 |---|---|
 | Show the next release, and change nothing | `prepare [version]` |
-| Start the release workflow | `start <version> <commit>` |
+| Start the release workflow | `start <version> <commit> <notes_sha256>` |
 
 ### Behaviour that the commands do not show
 
@@ -52,8 +52,9 @@ Each command below follows `bash .agents/skills/release/scripts/run.sh`.
 - Breaking changes require a major release. Otherwise, `prepare` proposes a minor release for
   new features or a patch release for other changes.
 - Both commands reject mismatched labels, empty notes and invalid version increments.
-- `start` refuses a commit that is no longer the head of `master`. Run `prepare` again and ask for a
-  new confirmation.
+- `start` refuses a commit that is no longer the head of `master`, and notes that changed after
+  `prepare`, such as after an issue was renamed. `validate` checks both again. Run `prepare` again and
+  ask for a new confirmation.
 - `start` prints the run URL. If GitHub does not return it, `start` prints the page of the workflow.
 - The workflow requires a successful CI run for the commit.
 - If publication fails, retry only the failed jobs in the original run. A new run cannot reuse the draft.
@@ -64,8 +65,8 @@ The skill uses the token and the repository of the `gh-pr-review` skill, as
 `.agents/skills/gh-pr-review/references/setup.md` describes. The token also needs
 **Actions → Read and write** to start the workflow.
 
-The skill needs the GitHub CLI (`gh`) and `jq` 1.7 or newer. `gh` does not have to be signed in:
-the skill passes the token in `GH_TOKEN`.
+The skill needs the GitHub CLI (`gh`), `jq` 1.7 or newer, and `openssl`. `gh` does not have to be
+signed in: the skill passes the token in `GH_TOKEN`.
 
 If your agent asks before it runs a command, allow `bash .agents/skills/release/scripts/run.sh *`.
 

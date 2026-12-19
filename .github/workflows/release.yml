@@ -16,6 +16,10 @@ on:
         description: The full SHA of the master commit that the maintainer confirmed
         required: true
         type: string
+      notes_sha256:
+        description: The SHA-256 of the notes that the maintainer confirmed, as the release skill prints it
+        required: true
+        type: string
 
 # Each job names the permissions it needs
 permissions: {}
@@ -54,15 +58,16 @@ jobs:
         COMMIT: ${{ inputs.commit }}
       run: bash .github/scripts/release.sh validate
 
-    # The script also checks the version and the labels, and fails with the reasons
+    # The script also checks the version, the labels and the confirmed notes, and fails with the reasons
     - name: Write the release notes
       id: notes
       env:
         GH_TOKEN: ${{ github.token }}
         VERSION: ${{ inputs.version }}
         COMMIT: ${{ inputs.commit }}
+        NOTES_SHA256: ${{ inputs.notes_sha256 }}
       run: |
-        result=$(bash .github/scripts/release-notes.sh "$GITHUB_REPOSITORY" "$COMMIT" "$VERSION")
+        result=$(bash .github/scripts/release-notes.sh "$GITHUB_REPOSITORY" "$COMMIT" "$VERSION" "$NOTES_SHA256")
         delimiter="notes_$(openssl rand -hex 16)"
         {
           echo "notes<<${delimiter}"
