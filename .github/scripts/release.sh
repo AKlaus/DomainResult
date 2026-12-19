@@ -57,6 +57,27 @@ check_draft() {
     <<<"$draft" >/dev/null || fail "The draft no longer matches the validated release for ${tag} at ${COMMIT}."
 }
 
+# Exit if nuget.org already has the package from the confirmed commit, and fail if it is from another one.
+check_published() {
+  local id base response status
+  id=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  base=$(curl -fsS "$source_url" |
+    jq -er '.resources[] | select(."@type" == "PackageBaseAddress/3.0.0") | ."@id"')
+  response=$(curl -sS -w '\n%{http_code}' "${base%/}/${id}/${VERSION}/${id}.nuspec")
+  status="${response##*$'\n'}"
+  case "$status" in
+    200)
+      grep -Eq "<repository [^>]*commit=\"${COMMIT}\"" <<<"$response" ||
+        fail "$1 ${VERSION} on nuget.org is not from the confirmed ${COMMIT}."
+      echo "$1 ${VERSION} is already on nuget.org."
+      exit 0
+      ;;
+    # nuget.org also returns 404 while it indexes a new package. The push then fails, and a later retry succeeds.
+    404) ;;
+    *) fail "Cannot check $1 ${VERSION} on nuget.org: HTTP ${status}." ;;
+  esac
+}
+
 if [[ "${1:?Missing release operation}" == validate ]]; then
   validate
   exit 0
@@ -77,11 +98,18 @@ tag_sha=$(gh api "$repo/git/matching-refs/tags/${tag}" --paginate |
 
 if [[ "$1" == upload ]]; then
   [[ -z "$tag_sha" ]] || fail "The tag ${tag} already exists. Check its commit before continuing."
-  options=(--api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json)
-  if [[ "$EXTENSION" == nupkg ]]; then
+  package="${2:?Missing package ID}"
+  extension="${3:?Missing package extension}"
+  source_url=https://api.nuget.org/v3/index.json
+  options=(--api-key "$NUGET_API_KEY" --source "$source_url")
+  if [[ "$extension" == nupkg ]]; then
+    # No --skip-duplicate: it compares only the ID and version, so it can accept a package of another commit.
     options+=(--no-symbols)
+    check_published "$package"
+  else
+    options+=(--skip-duplicate)
   fi
-  dotnet nuget push "nuget-packages/${PACKAGE}.${VERSION}.${EXTENSION}" "${options[@]}"
+  dotnet nuget push "nuget-packages/${package}.${VERSION}.${extension}" "${options[@]}"
   exit 0
 fi
 

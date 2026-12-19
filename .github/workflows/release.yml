@@ -4,7 +4,7 @@ run-name: Release v${{ inputs.version }}
 
 # A run releases one version from one commit of master. The release skill starts it, after the
 # maintainer confirms the version, the commit, and the notes. Nothing reaches nuget.org before the
-# maintainer approves the publish-common job.
+# maintainer approves the publish job.
 on:
   workflow_dispatch:
     inputs:
@@ -150,21 +150,20 @@ jobs:
         NOTES: ${{ needs.validate.outputs.notes }}
       run: bash .github/scripts/release.sh draft
 
-  # Separate jobs keep OIDC away from the build and allow retries without pushing a successful package twice.
-  publish-common:
+  # One job needs one approval. It is separate from the build, which must not get the OIDC token.
+  # A retry runs every step again. It skips a primary package that nuget.org already has from the same
+  # commit, and resubmits the symbols.
+  publish:
     needs: [validate, notes]
     runs-on: ubuntu-latest
     environment: nuget
-    permissions: &publish-permissions
+    permissions:
       # Use push access to check the unpublished draft before each upload.
       contents: write
       # Trusted publishing on nuget.org needs the GitHub OIDC token
       id-token: write
-    env:
-      PACKAGE: DomainResult.Common
-      EXTENSION: nupkg
 
-    steps: &publish-steps
+    steps:
     - *checkout-scripts
     - name: Download packages
       uses: actions/download-artifact@v8
@@ -179,44 +178,29 @@ jobs:
       with:
         # The nuget.org profile name of the package owner
         user: AlexKlaus
-    - name: Check the draft and upload the package
-      env:
+    # Push DomainResult.Common first because DomainResult depends on it
+    - name: Push DomainResult.Common
+      env: &upload-env
         GH_TOKEN: ${{ github.token }}
         RELEASE_ID: ${{ needs.notes.outputs.release-id }}
         VERSION: ${{ inputs.version }}
         COMMIT: ${{ inputs.commit }}
         NOTES: ${{ needs.validate.outputs.notes }}
         NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-      run: bash .github/scripts/release.sh upload
-
-  # DomainResult requires the same version of DomainResult.Common.
-  publish:
-    needs: [validate, notes, publish-common]
-    runs-on: ubuntu-latest
-    environment: nuget
-    permissions: *publish-permissions
-    env:
-      PACKAGE: DomainResult
-      EXTENSION: nupkg
-    steps: *publish-steps
-
-  symbols:
-    needs: [validate, notes, publish]
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        package: [DomainResult.Common, DomainResult]
-    environment: nuget
-    permissions: *publish-permissions
-    env:
-      PACKAGE: ${{ matrix.package }}
-      EXTENSION: snupkg
-    steps: *publish-steps
+      run: bash .github/scripts/release.sh upload DomainResult.Common nupkg
+    - name: Push DomainResult
+      env: *upload-env
+      run: bash .github/scripts/release.sh upload DomainResult nupkg
+    - name: Push DomainResult.Common symbols
+      env: *upload-env
+      run: bash .github/scripts/release.sh upload DomainResult.Common snupkg
+    - name: Push DomainResult symbols
+      env: *upload-env
+      run: bash .github/scripts/release.sh upload DomainResult snupkg
 
   # If publication fails after tag creation, rerun only this job. The packages are already on nuget.org.
   release:
-    needs: [validate, notes, symbols]
+    needs: [validate, notes, publish]
     runs-on: ubuntu-latest
     permissions:
       contents: write

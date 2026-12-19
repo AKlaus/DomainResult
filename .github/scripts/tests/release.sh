@@ -11,7 +11,6 @@ export GITHUB_OUTPUT="$WORK_DIR/output" GITHUB_STEP_SUMMARY="$WORK_DIR/summary"
 export GH_TOKEN=fake-token NUGET_API_KEY=fake-key
 export COMMIT="$GITHUB_SHA" VERSION=2.0.0 RELEASE_ID=17
 export NOTES=$'### Breaking changes\n- #9 Rename a method\n  - Use `NewName`.'
-export PACKAGE=DomainResult.Common EXTENSION=nupkg
 export CI_RUNS='{"workflow_runs":[{"conclusion":"success"}]}'
 export SETTINGS='{"protection_rules":[{"type":"required_reviewers","reviewers":[{"type":"User"}]}],"deployment_branch_policy":{"custom_branch_policies":true}}'
 export POLICIES='{"total_count":1,"branch_policies":[{"type":"branch","name":"master"}]}'
@@ -70,11 +69,29 @@ dotnet() {
   echo "$*" >> "$WORK_DIR/writes"
   return "${PUSH_STATUS:-0}"
 }
-export -f gh dotnet
+
+# The service index, then the manifest of a published package with the status that curl -w appends.
+curl() {
+  case "${!#}" in
+    https://api.nuget.org/v3/index.json)
+      echo '{"resources":[{"@type":"PackageBaseAddress/3.0.0","@id":"https://example.org/packages/"}]}'
+      ;;
+    https://example.org/packages/domainresult.common/2.0.0/domainresult.common.nuspec | \
+    https://example.org/packages/domainresult/2.0.0/domainresult.nuspec)
+      printf '%s\n%s' "${MANIFEST:-}" "${MANIFEST_STATUS:-404}"
+      ;;
+    *) echo "Unexpected request: $*" >&2; return 1 ;;
+  esac
+}
+export -f gh dotnet curl
 
 refuse() {
+  local args=("$1")
+  if [[ "$1" == upload ]]; then
+    args+=(DomainResult.Common nupkg)
+  fi
   : > "$WORK_DIR/writes"
-  if bash "$SCRIPT" "$1" > "$WORK_DIR/log" 2>&1 || [[ -s "$WORK_DIR/writes" ]] ||
+  if bash "$SCRIPT" "${args[@]}" > "$WORK_DIR/log" 2>&1 || [[ -s "$WORK_DIR/writes" ]] ||
      ! grep -Fq -- "$2" "$WORK_DIR/log"; then
     printf 'Expected %s to stop before any write: %s\n' "$1" "$2" >&2
     cat "$WORK_DIR/log" "$WORK_DIR/writes" >&2
@@ -128,30 +145,34 @@ confirmed_tag='[{"ref":"refs/tags/v2.0.0","object":{"sha":"aaaaaaa1"}}]'
 REFS="$confirmed_tag" refuse upload 'tag v2.0.0 already exists'
 REFS='[{"ref":"refs/tags/v2.0.0","object":{"sha":"bbbbbbb2"}}]' refuse release 'points to bbbbbbb2, not the confirmed aaaaaaa1'
 
-# GIVEN a failed Common upload, WHEN the job exits, THEN dependent jobs must see the failure.
-if PUSH_STATUS=1 bash "$SCRIPT" upload; then
+# GIVEN a failed Common upload, WHEN the step exits, THEN the job must stop before the next package.
+if PUSH_STATUS=1 bash "$SCRIPT" upload DomainResult.Common nupkg; then
   echo 'The failed Common upload returned success.' >&2
   exit 1
 fi
 grep -Fq 'nuget push nuget-packages/DomainResult.Common.2.0.0.nupkg ' "$WORK_DIR/writes"
 
-# GIVEN both primary packages, WHEN one symbol upload fails, THEN retry only that symbol package.
+# GIVEN a package on nuget.org, WHEN a retry reaches it, THEN accept it only from the confirmed commit.
+manifest='<package><metadata><repository type="git" commit="aaaaaaa1" /></metadata></package>'
+: > "$WORK_DIR/writes"
+MANIFEST="$manifest" MANIFEST_STATUS=200 bash "$SCRIPT" upload DomainResult.Common nupkg
+[[ ! -s "$WORK_DIR/writes" ]]
+MANIFEST="${manifest/aaaaaaa1/bbbbbbb2}" MANIFEST_STATUS=200 refuse upload 'is not from the confirmed aaaaaaa1'
+MANIFEST_STATUS=503 refuse upload 'HTTP 503'
+
+# GIVEN no package on nuget.org, WHEN each one is pushed, THEN only a symbol push can skip a duplicate.
 : > "$WORK_DIR/writes"
 DRAFT=$(jq '.body |= gsub("\n"; "\r\n")' <<<"$DRAFT")
-bash "$SCRIPT" upload
-PACKAGE=DomainResult bash "$SCRIPT" upload
-if EXTENSION=snupkg PUSH_STATUS=1 bash "$SCRIPT" upload; then
-  echo 'The failed symbol upload returned success.' >&2
-  exit 1
-fi
-PACKAGE=DomainResult EXTENSION=snupkg bash "$SCRIPT" upload
-EXTENSION=snupkg bash "$SCRIPT" upload
-diff -u - <(awk '{print $1, $2, $3, ($0 ~ / --no-symbols( |$)/ ? "primary" : "symbols")}' "$WORK_DIR/writes") <<'EXPECTED'
-nuget push nuget-packages/DomainResult.Common.2.0.0.nupkg primary
-nuget push nuget-packages/DomainResult.2.0.0.nupkg primary
-nuget push nuget-packages/DomainResult.Common.2.0.0.snupkg symbols
-nuget push nuget-packages/DomainResult.2.0.0.snupkg symbols
-nuget push nuget-packages/DomainResult.Common.2.0.0.snupkg symbols
+for extension in nupkg snupkg; do
+  bash "$SCRIPT" upload DomainResult.Common "$extension"
+  bash "$SCRIPT" upload DomainResult "$extension"
+done
+diff -u - <(awk '{print $1, $2, $3, ($0 ~ / --no-symbols( |$)/ ? "primary" : "symbols"),
+  ($0 ~ / --skip-duplicate( |$)/ ? "skip" : "fail")}' "$WORK_DIR/writes") <<'EXPECTED'
+nuget push nuget-packages/DomainResult.Common.2.0.0.nupkg primary fail
+nuget push nuget-packages/DomainResult.2.0.0.nupkg primary fail
+nuget push nuget-packages/DomainResult.Common.2.0.0.snupkg symbols skip
+nuget push nuget-packages/DomainResult.2.0.0.snupkg symbols skip
 EXPECTED
 
 # GIVEN no tag at lookup, WHEN another writer creates it, THEN leave the draft unpublished.
