@@ -225,4 +225,4 @@ jobs:
         VERSION: ${{ inputs.version }}
         COMMIT: ${{ inputs.commit }}
         NOTES: ${{ needs.validate.outputs.notes }}
-      run: bash .github/scripts/release.sh publish
+      run: bash .github/scripts/release.sh release

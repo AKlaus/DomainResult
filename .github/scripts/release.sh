@@ -67,7 +67,7 @@ tag="v${VERSION}"
 
 case "$1" in
   draft) create_draft; exit 0 ;;
-  upload|publish) check_draft ;;
+  upload|release) check_draft ;;
   *) fail "Unknown release operation: $1" ;;
 esac
 

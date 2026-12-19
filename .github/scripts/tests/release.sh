@@ -40,7 +40,7 @@ gh() {
           return 0
           ;;
         PATCH:*/releases/17)
-          if [[ "${FAIL_PUBLISH:-}" == true ]]; then
+          if [[ "${FAIL_RELEASE:-}" == true ]]; then
             echo 'Publication failed' >&2
             return 1
           fi
@@ -110,7 +110,7 @@ jq -e --arg notes "$NOTES" '.draft and .prerelease == false and .tag_name == "v2
   and .target_commitish == "aaaaaaa1" and .body == $notes' <<<"$DRAFT" >/dev/null
 
 # GIVEN the draft from this run, WHEN the target or notes change, THEN block both kinds of publication.
-for operation in upload publish; do
+for operation in upload release; do
   for change in '.draft = false' '.prerelease = true' '.tag_name = "v2.0.1"' '.target_commitish = "bbbbbbb2"' '.body = "Edited notes"'; do
     DRAFT=$(jq "$change" <<<"$DRAFT") refuse "$operation" 'draft no longer matches'
   done
@@ -122,7 +122,7 @@ done
 # Even the confirmed tag must not exist before package uploads.
 confirmed_tag='[{"ref":"refs/tags/v2.0.0","object":{"sha":"aaaaaaa1"}}]'
 REFS="$confirmed_tag" refuse upload 'tag v2.0.0 already exists'
-REFS='[{"ref":"refs/tags/v2.0.0","object":{"sha":"bbbbbbb2"}}]' refuse publish 'points to bbbbbbb2, not the confirmed aaaaaaa1'
+REFS='[{"ref":"refs/tags/v2.0.0","object":{"sha":"bbbbbbb2"}}]' refuse release 'points to bbbbbbb2, not the confirmed aaaaaaa1'
 
 # GIVEN a failed Common upload, WHEN the job exits, THEN dependent jobs must see the failure.
 if PUSH_STATUS=1 bash "$SCRIPT" upload; then
@@ -152,7 +152,7 @@ EXPECTED
 
 # GIVEN no tag at lookup, WHEN another writer creates it, THEN leave the draft unpublished.
 : > "$WORK_DIR/writes"
-if TAG_AT_CREATE=bbbbbbb2 bash "$SCRIPT" publish 2>"$WORK_DIR/log"; then
+if TAG_AT_CREATE=bbbbbbb2 bash "$SCRIPT" release 2>"$WORK_DIR/log"; then
   echo 'Publication succeeded despite a conflicting tag.' >&2
   exit 1
 fi
@@ -161,7 +161,7 @@ grep -Fq 'Tag already created at bbbbbbb2' "$WORK_DIR/log"
 
 # GIVEN a successful tag creation, WHEN publication fails, THEN the retry must reuse that exact tag.
 : > "$WORK_DIR/writes"
-if FAIL_PUBLISH=true bash "$SCRIPT" publish 2>"$WORK_DIR/log"; then
+if FAIL_RELEASE=true bash "$SCRIPT" release 2>"$WORK_DIR/log"; then
   echo 'The failed publication returned success.' >&2
   exit 1
 fi
@@ -173,7 +173,7 @@ REFS="$confirmed_tag"
 # GIVEN a draft that passed the check, WHEN someone edits it before PATCH, THEN publish the validated release.
 DRAFT_AT_PATCH=$(jq '.tag_name = "v2.0.1" | .target_commitish = "bbbbbbb2" | .body = "Edited notes" | .prerelease = true' <<<"$DRAFT")
 export DRAFT_AT_PATCH
-bash "$SCRIPT" publish
+bash "$SCRIPT" release
 [[ $(cat "$WORK_DIR/writes") == $'POST\nPATCH\nPATCH' ]]
 jq -e --arg notes "$NOTES" '.draft == false and .prerelease == false and .tag_name == "v2.0.0"
   and .target_commitish == "aaaaaaa1" and .body == $notes' "$WORK_DIR/published" >/dev/null
