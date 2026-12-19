@@ -123,6 +123,35 @@ test_prepare_shows_the_release_from_the_head_of_master() {
     expect_not_contains "$(cat "$GH_LOG")" 'dispatches'
 }
 
+test_prepare_uses_the_proposed_version() {
+  local output
+  # GIVEN a notes script that proposes a minor release
+  export RL_HEAD="$SHA"
+
+  # WHEN the maintainer names no version
+  output=$(bash "$RUN" prepare 2>&1) || { printf '%s\n' "$output" >&2; return 1; }
+
+  # THEN the confirmation line and the start command hold the proposed version
+  expect_contains "$output" 'Release v3.5.0 from 1111111' &&
+    expect_contains "$output" "run.sh start 3.5.0 ${SHA}" &&
+    expect_not_contains "$(cat "$GH_LOG")" 'dispatches'
+}
+
+test_prepare_stops_on_a_label_mismatch() {
+  local output
+  # GIVEN a notes script that reports a label mismatch
+  export RL_HEAD="$SHA" RL_NOTES_ERROR='Missing breaking label.'
+
+  # WHEN the maintainer asks for the next release
+  output=$(bash "$RUN" prepare 2>&1) && return 1
+
+  # THEN it shows the error, with no confirmation line and no start command
+  expect_contains "$output" 'ERROR: Missing breaking label.' &&
+    expect_not_contains "$output" 'Release v' &&
+    expect_not_contains "$output" 'run.sh start' &&
+    expect_not_contains "$(cat "$GH_LOG")" 'dispatches'
+}
+
 test_start_dispatches_the_confirmed_version_and_commit() {
   local response expected output
   # GIVEN master at the confirmed commit, and a notes script that accepts the version
@@ -194,6 +223,8 @@ ROWS
 }
 
 run_test 'prepare shows the release from the head of master' test_prepare_shows_the_release_from_the_head_of_master
+run_test 'prepare uses the proposed version' test_prepare_uses_the_proposed_version
+run_test 'prepare stops on a label mismatch' test_prepare_stops_on_a_label_mismatch
 run_test 'start dispatches the confirmed version and commit' test_start_dispatches_the_confirmed_version_and_commit
 run_test 'start refuses an empty version' test_start_refuses_an_empty_version
 run_test 'start refuses, and starts nothing' test_start_refuses_and_starts_nothing
