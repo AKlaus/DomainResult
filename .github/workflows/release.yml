@@ -4,7 +4,7 @@ run-name: Release v${{ inputs.version }}
 
 # A run releases one version from one commit of master. The release skill starts it, after the
 # maintainer confirms the version, the commit, and the notes. Nothing reaches nuget.org before the
-# maintainer approves the publish job.
+# maintainer approves the publish-common job.
 on:
   workflow_dispatch:
     inputs:
