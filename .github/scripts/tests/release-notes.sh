@@ -56,7 +56,7 @@ gh() {
             ($fixture.commits[] | select(.sha == $order[$i])) as $commit |
             .["c\($i)"] = {oid: $order[$i], associatedPullRequests: {
               pageInfo: {hasNextPage: ($commit.more // false)},
-              nodes: [$commit.prs[] | . + {mergeCommit: {oid: $order[$i]}}]}}))}}' \
+              nodes: [$commit.prs[] | {mergeCommit: {oid: $order[$i]}} + .]}}))}}' \
         "$RN_FIXTURE")
       ;;
     *) printf 'stub: unexpected path %s\n' "$path" >&2; return 1 ;;
@@ -229,6 +229,22 @@ test_notes_leave_out_tests_ci_and_agents_and_show_a_pr_without_its_area() {
     expect_contains "$(cat "${WORK_DIR}/err")" 'WARNING: commit aaaaaaa has no PR'
 }
 
+test_notes_exclude_a_pr_merged_at_another_commit() {
+  # GIVEN a commit associated with two PRs but only one merge
+  write_fixture '{tags: ["v1.2.3"], commits: [commit("aaaaaaa1"; [
+    pr(20; "Mvc: Fix"; ""; ["bug"]; []),
+    (pr(21; "Mvc: Other"; ""; ["enhancement"]; []) | .mergeCommit.oid = "bbbbbbb2")
+  ])]}'
+
+  # WHEN the generator selects the merged PR
+  notes || { cat "${WORK_DIR}/err" >&2; return 1; }
+
+  # THEN the other PR affects neither the notes nor the version
+  expect_equal "$(jq -r '.notes' "${WORK_DIR}/out")" '### Bug fixes
+- #20 Fix' &&
+    expect_equal "$(jq -r '.proposedVersion' "${WORK_DIR}/out")" '1.2.4'
+}
+
 test_notes_report_a_label_mismatch_in_both_directions_and_write_nothing() {
   # GIVEN an issue with a Breaking line but no label, and a PR with the label but no Breaking line
   write_fixture '{tags: ["v1.2.3"], commits: [
@@ -332,6 +348,7 @@ run_test 'issues with the same number in different repositories stay distinct' t
 run_test 'incomplete metadata stops version selection' test_notes_refuse_incomplete_metadata
 run_test 'empty Breaking lines identify the PR and stop the release' test_notes_refuse_empty_breaking_lines
 run_test 'the notes leave out Tests, CI, and Agents, and show a PR without its area' test_notes_leave_out_tests_ci_and_agents_and_show_a_pr_without_its_area
+run_test 'a PR merged at another commit cannot affect the release' test_notes_exclude_a_pr_merged_at_another_commit
 run_test 'a label mismatch is reported in both directions, and nothing is written' test_notes_report_a_label_mismatch_in_both_directions_and_write_nothing
 run_test 'notes without a line fail' test_notes_without_a_line_fail
 run_test 'a commit that does not follow the last tag is refused' test_notes_refuse_a_commit_that_does_not_follow_the_last_tag
