@@ -72,8 +72,12 @@ dotnet() {
 export -f gh dotnet
 
 refuse() {
+  local args=("$1")
+  if [[ "$1" == upload ]]; then
+    args+=(DomainResult.Common nupkg)
+  fi
   : > "$WORK_DIR/writes"
-  if bash "$SCRIPT" "$1" > "$WORK_DIR/log" 2>&1 || [[ -s "$WORK_DIR/writes" ]] ||
+  if bash "$SCRIPT" "${args[@]}" > "$WORK_DIR/log" 2>&1 || [[ -s "$WORK_DIR/writes" ]] ||
      ! grep -Fq -- "$2" "$WORK_DIR/log"; then
     printf 'Expected %s to stop before any write: %s\n' "$1" "$2" >&2
     cat "$WORK_DIR/log" "$WORK_DIR/writes" >&2
