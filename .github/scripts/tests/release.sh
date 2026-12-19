@@ -21,7 +21,10 @@ export RELEASES='[]' REFS='[{"ref":"refs/tags/v2.0.01","object":{"sha":"bbbbbbb2
 gh() {
   local response
   case "$2" in
-    */actions/workflows/ci.yml/runs\?*) response="$CI_RUNS" ;;
+    */actions/workflows/ci.yml/runs\?*)
+      [[ "&${2#*\?}&" == *'&event=push&'* ]] || { echo 'Expected the push CI run.' >&2; return 1; }
+      response="$CI_RUNS"
+      ;;
     */environments/nuget) response="$SETTINGS" ;;
     */deployment-branch-policies) response="$POLICIES" ;;
     */releases\?*) response="$RELEASES" ;;
@@ -104,10 +107,11 @@ FAILED_LOOKUP='releases?' refuse draft 'Lookup failed'
 NOTES='' refuse draft 'Missing validated release notes'
 bash "$SCRIPT" draft
 grep -Fxq 'release-id=17' "$GITHUB_OUTPUT"
+grep -Fxq '## v2.0.0' "$GITHUB_STEP_SUMMARY"
 DRAFT=$(cat "$WORK_DIR/created")
 export DRAFT
 jq -e --arg notes "$NOTES" '.draft and .prerelease == false and .tag_name == "v2.0.0"
-  and .target_commitish == "aaaaaaa1" and .body == $notes' <<<"$DRAFT" >/dev/null
+  and .name == "v2.0.0" and .target_commitish == "aaaaaaa1" and .body == $notes' <<<"$DRAFT" >/dev/null
 
 # GIVEN the draft from this run, WHEN the target or notes change, THEN block both kinds of publication.
 for operation in upload release; do
