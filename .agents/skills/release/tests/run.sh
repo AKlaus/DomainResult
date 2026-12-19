@@ -40,6 +40,15 @@ gh() {
   printf 'gh %s\n' "$*" >>"$GH_LOG"
   [[ "$GH_HOST" == github.com ]] || { printf 'Unexpected GitHub host: %s\n' "$GH_HOST" >&2; return 1; }
   [[ "$1" == api ]] || return 1
+  # Without the header GitHub answers with JSON, and without the field it returns no run URL.
+  case "$*" in
+    *'/contents/.github/scripts/release-notes.sh?'*)
+      [[ " $* " == *' -H Accept: application/vnd.github.raw+json '* ]] ||
+        { printf 'stub: expected the raw content header\n' >&2; return 1; } ;;
+    *'/actions/workflows/release.yml/dispatches'*)
+      [[ " $* " == *' -F return_run_details=true '* ]] ||
+        { printf 'stub: expected return_run_details\n' >&2; return 1; } ;;
+  esac
   shift
   while (($#)); do
     case "$1" in
