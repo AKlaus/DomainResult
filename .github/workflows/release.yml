@@ -177,7 +177,7 @@ jobs:
       with:
         # The nuget.org profile name of the package owner
         user: AlexKlaus
-    # DomainResult requires the same version of DomainResult.Common, so DomainResult.Common goes first
+    # Push DomainResult.Common first because DomainResult depends on it
     - name: Push DomainResult.Common
       env: &upload-env
         GH_TOKEN: ${{ github.token }}
