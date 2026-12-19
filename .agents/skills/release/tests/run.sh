@@ -23,6 +23,8 @@ printf 'GITHUB_TOKEN=fake-token\n' >"${FIXTURE}/.agents/skills/gh-pr-review/PROJ
 RUN="${FIXTURE}/.agents/skills/release/scripts/run.sh"
 
 SHA='1111111111111111111111111111111111111111'
+# The SHA-256 of the notes that the stub notes script returns
+export RL_NOTES_SHA256='2492a9733a497d65652bed970f4743544b6704dbe5733e3103d8abfe3986fdaa'
 export GH_LOG="${WORK_DIR}/gh.log"
 export GH_HOST=enterprise.example
 
@@ -32,7 +34,7 @@ export GH_HOST=enterprise.example
 export RL_NOTES_SCRIPT='printf "notes %s\n" "$*" >>"$GH_LOG"
 if [[ -n "${RL_NOTES_ERROR:-}" ]]; then printf "ERROR: %s\n" "$RL_NOTES_ERROR" >&2; exit 1; fi
 jq -n --arg version "${3:-3.5.0}" "{lastTag: \"v3.4.0\", proposedVersion: \"3.5.0\", version: \$version,
-  issues: 1, prs: 2, notes: \"### New features\n- #7 A change\", notesSha256: \"abc123\"}"'
+  issues: 1, prs: 2, notes: \"### New features\n- #7 A change\", notesSha256: \"${RL_NOTES_SHA256}\"}"'
 
 # gh — a stub of `gh api`. RL_HEAD is the head of master, and RL_DISPATCH the dispatch response.
 gh() {
@@ -118,7 +120,7 @@ test_prepare_shows_the_release_from_the_head_of_master() {
     expect_contains "$output" $'## v3.4.1\n\n### New features\n- #7 A change' &&
     expect_contains "$output" 'Proposed version: 3.5.0' &&
     expect_contains "$output" 'Release v3.4.1 from 1111111 (last release v3.4.0, 1 issue, 2 PRs)?' &&
-    expect_contains "$output" "run.sh start 3.4.1 ${SHA} abc123" &&
+    expect_contains "$output" "run.sh start 3.4.1 ${SHA} ${RL_NOTES_SHA256}" &&
     # AND it starts nothing
     expect_not_contains "$(cat "$GH_LOG")" 'dispatches'
 }
@@ -133,7 +135,7 @@ test_prepare_uses_the_proposed_version() {
 
   # THEN the confirmation line and the start command hold the proposed version
   expect_contains "$output" 'Release v3.5.0 from 1111111' &&
-    expect_contains "$output" "run.sh start 3.5.0 ${SHA} abc123" &&
+    expect_contains "$output" "run.sh start 3.5.0 ${SHA} ${RL_NOTES_SHA256}" &&
     expect_not_contains "$(cat "$GH_LOG")" 'dispatches'
 }
 
@@ -160,9 +162,9 @@ test_start_dispatches_the_confirmed_release() {
   # THEN it checks the notes, posts the confirmed values to release.yml on master, and prints the run or the workflow page
   while IFS='|' read -r response expected; do
     : >"$GH_LOG"
-    output=$(RL_DISPATCH="$response" bash "$RUN" start 3.4.1 "$SHA" abc123 2>&1) || { printf '%s\n' "$output" >&2; return 1; }
-    expect_contains "$(cat "$GH_LOG")" "notes acme/widgets ${SHA} 3.4.1 abc123" &&
-      expect_contains "$(cat "$GH_LOG")" "-X POST repos/acme/widgets/actions/workflows/release.yml/dispatches -f ref=master -f inputs[version]=3.4.1 -f inputs[commit]=${SHA} -f inputs[notes_sha256]=abc123" &&
+    output=$(RL_DISPATCH="$response" bash "$RUN" start 3.4.1 "$SHA" "$RL_NOTES_SHA256" 2>&1) || { printf '%s\n' "$output" >&2; return 1; }
+    expect_contains "$(cat "$GH_LOG")" "notes acme/widgets ${SHA} 3.4.1 ${RL_NOTES_SHA256}" &&
+      expect_contains "$(cat "$GH_LOG")" "-X POST repos/acme/widgets/actions/workflows/release.yml/dispatches -f ref=master -f inputs[version]=3.4.1 -f inputs[commit]=${SHA} -f inputs[notes_sha256]=${RL_NOTES_SHA256}" &&
       expect_contains "$output" "Started the release of v3.4.1: ${expected}" || return 1
   done <<'ROWS'
 {"html_url": "https://github.com/acme/widgets/actions/runs/9"}|https://github.com/acme/widgets/actions/runs/9
@@ -176,7 +178,7 @@ test_start_refuses_an_empty_version() {
   local output
 
   # WHEN start receives an empty argument
-  output=$(bash "$RUN" start '' "$SHA" abc123 2>&1) && return 1
+  output=$(bash "$RUN" start '' "$SHA" "$RL_NOTES_SHA256" 2>&1) && return 1
 
   # THEN it refuses the release before contacting GitHub
   expect_contains "$output" 'start requires a version.' &&
@@ -190,7 +192,7 @@ test_start_refuses_and_starts_nothing() {
   # THEN it fails with the reason, and posts no dispatch
   while IFS='|' read -r head commit notes_error expected; do
     : >"$GH_LOG"
-    output=$(RL_HEAD="$head" RL_NOTES_ERROR="$notes_error" bash "$RUN" start 4.0.0 "$commit" abc123 2>&1) && {
+    output=$(RL_HEAD="$head" RL_NOTES_ERROR="$notes_error" bash "$RUN" start 4.0.0 "$commit" "$RL_NOTES_SHA256" 2>&1) && {
       printf 'Row %s|%s|%s was accepted.\n' "$head" "$commit" "$notes_error" >&2
       return 1
     }
