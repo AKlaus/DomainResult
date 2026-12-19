@@ -77,11 +77,14 @@ tag_sha=$(gh api "$repo/git/matching-refs/tags/${tag}" --paginate |
 
 if [[ "$1" == upload ]]; then
   [[ -z "$tag_sha" ]] || fail "The tag ${tag} already exists. Check its commit before continuing."
-  options=(--api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json)
-  if [[ "$EXTENSION" == nupkg ]]; then
+  package="${2:?Missing package ID}"
+  extension="${3:?Missing package extension}"
+  # A retry pushes every package again, and some can already be on nuget.org.
+  options=(--api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate)
+  if [[ "$extension" == nupkg ]]; then
     options+=(--no-symbols)
   fi
-  dotnet nuget push "nuget-packages/${PACKAGE}.${VERSION}.${EXTENSION}" "${options[@]}"
+  dotnet nuget push "nuget-packages/${package}.${VERSION}.${extension}" "${options[@]}"
   exit 0
 fi
 

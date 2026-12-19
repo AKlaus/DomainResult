@@ -33,7 +33,7 @@ publishes to nuget.org, and creates the tag. This skill only starts it.
 5. If the maintainer chooses another version, run `prepare <version>` again and go back to step 3.
 6. After the confirmation, run the `start` command that `prepare` printed.
 7. Give the maintainer the run URL. Ask them to read the draft release and job summary before
-   approving the package jobs in `nuget`. The symbol jobs follow and may need separate approval.
+   approving the `publish` job, which pushes both packages and their symbols.
    Stop: the skill does not watch the run.
 
 ## Actions
@@ -57,7 +57,8 @@ Each command below follows `bash .agents/skills/release/scripts/run.sh`.
   ask for a new confirmation.
 - `start` prints the run URL. If GitHub does not return it, `start` prints the page of the workflow.
 - The workflow requires a successful CI run for the commit.
-- If publication fails, retry only the failed jobs in the original run. A new run cannot reuse the draft.
+- If publication fails, retry only the failed jobs in the original run. The retry skips the
+  packages that are already on nuget.org. A new run cannot reuse the draft.
 
 ## Setup
 
