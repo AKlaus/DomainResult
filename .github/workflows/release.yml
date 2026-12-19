@@ -151,7 +151,8 @@ jobs:
     runs-on: ubuntu-latest
     environment: nuget
     permissions: &publish-permissions
-      contents: read
+      # Use push access to check the unpublished draft before each upload.
+      contents: write
       # Trusted publishing on nuget.org needs the GitHub OIDC token
       id-token: write
     env:
