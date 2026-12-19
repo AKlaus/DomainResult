@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# Run the release operations with fixture responses and record every attempted write.
+set -euo pipefail
+
+SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/release.sh"
+WORK_DIR=$(mktemp -d)
+trap 'rm -rf "$WORK_DIR"' EXIT
+export WORK_DIR
+export GITHUB_REPOSITORY=acme/widgets GITHUB_REF=refs/heads/master GITHUB_SHA=aaaaaaa1
+export GITHUB_OUTPUT="$WORK_DIR/output" GITHUB_STEP_SUMMARY="$WORK_DIR/summary"
+export GH_TOKEN=fake-token NUGET_API_KEY=fake-key
+export COMMIT="$GITHUB_SHA" VERSION=2.0.0 RELEASE_ID=17
+export NOTES=$'### Breaking changes\n- #9 Rename a method\n  - Use `NewName`.'
+export PACKAGE=DomainResult.Common EXTENSION=nupkg
+export CI_RUNS='{"workflow_runs":[{"conclusion":"success"}]}'
+export SETTINGS='{"protection_rules":[{"type":"required_reviewers","reviewers":[{"type":"User"}]}],"deployment_branch_policy":{"custom_branch_policies":true}}'
+export POLICIES='{"total_count":1,"branch_policies":[{"type":"branch","name":"master"}]}'
+export RELEASES='[]' REFS='[{"ref":"refs/tags/v2.0.01"}]'
+
+# Apply the actual gh --jq filters. A failed lookup can still produce partial output.
+gh() {
+  local response
+  case "$2" in
+    */actions/workflows/ci.yml/runs\?*) response="$CI_RUNS" ;;
+    */environments/nuget) response="$SETTINGS" ;;
+    */deployment-branch-policies) response="$POLICIES" ;;
+    */releases\?*) response="$RELEASES" ;;
+    */releases/17) response="$DRAFT" ;;
+    */git/matching-refs/tags/v2.0.0) response="$REFS" ;;
+    -X)
+      echo "$3" >> "$WORK_DIR/writes"
+      case "$3" in
+        POST) cat > "$WORK_DIR/created"; response='{"id":17}' ;;
+        PATCH) printf '%s\n' "$@" > "$WORK_DIR/patch"; response='{"html_url":"https://example.org/release"}' ;;
+        *) return 1 ;;
+      esac
+      ;;
+    *) echo "Unexpected API request: $*" >&2; return 1 ;;
+  esac
+  if [[ "${*: -2:1}" == --jq ]]; then
+    jq -r "${!#}" <<<"$response"
+  else
+    printf '%s\n' "$response"
+  fi
+  if [[ -n "${FAILED_LOOKUP:-}" && "$2" == *"$FAILED_LOOKUP"* ]]; then
+    echo 'Lookup failed' >&2
+    return 1
+  fi
+}
+
+dotnet() {
+  echo "$*" >> "$WORK_DIR/writes"
+  return "${PUSH_STATUS:-0}"
+}
+export -f gh dotnet
+
+refuse() {
+  : > "$WORK_DIR/writes"
+  if bash "$SCRIPT" "$1" > "$WORK_DIR/log" 2>&1 || [[ -s "$WORK_DIR/writes" ]] ||
+     ! grep -Fq -- "$2" "$WORK_DIR/log"; then
+    printf 'Expected %s to stop before any write: %s\n' "$1" "$2" >&2
+    cat "$WORK_DIR/log" "$WORK_DIR/writes" >&2
+    exit 1
+  fi
+}
+
+# GIVEN a confirmed commit, successful CI and a protected environment
+# WHEN any prerequisite fails, THEN validation must stop with the reason.
+bash "$SCRIPT" validate
+GITHUB_REF=refs/tags/v2.0.0 refuse validate 'runs on master'
+COMMIT=bbbbbbb2 refuse validate 'not at the confirmed'
+CI_RUNS='{"workflow_runs":[]}' refuse validate "'missing'"
+CI_RUNS='{"workflow_runs":[{"conclusion":"failure"}]}' refuse validate "'failure'"
+SETTINGS='{"protection_rules":[]}' refuse validate 'needs a required reviewer'
+SETTINGS=$(jq '.protection_rules[0].reviewers = []' <<<"$SETTINGS") refuse validate 'needs a required reviewer'
+SETTINGS=$(jq '.deployment_branch_policy = null' <<<"$SETTINGS") refuse validate 'Restrict nuget deployments'
+POLICIES=$(jq '.total_count = 2 | .branch_policies += [{type:"tag",name:"v*"}]' <<<"$POLICIES") refuse validate 'single branch rule'
+POLICIES=$(jq '.branch_policies[0].type = "tag"' <<<"$POLICIES") refuse validate 'single branch rule'
+POLICIES=$(jq '.branch_policies[0].name = "*"' <<<"$POLICIES") refuse validate 'single branch rule'
+for lookup in ci.yml environments/nuget deployment-branch-policies; do
+  FAILED_LOOKUP="$lookup" refuse validate 'Lookup failed'
+done
+
+# GIVEN an existing draft or incomplete listing, WHEN creating a draft, THEN never replace it.
+RELEASES='[{"draft":true,"tag_name":"v2.0.0"}]' refuse draft 'A draft already uses v2.0.0'
+FAILED_LOOKUP='releases?' refuse draft 'Lookup failed'
+NOTES='' refuse draft 'Missing validated release notes'
+bash "$SCRIPT" draft
+grep -Fxq 'release-id=17' "$GITHUB_OUTPUT"
+DRAFT=$(cat "$WORK_DIR/created")
+export DRAFT
+jq -e --arg notes "$NOTES" '.draft and .tag_name == "v2.0.0" and .target_commitish == "aaaaaaa1" and .body == $notes' <<<"$DRAFT" >/dev/null
+
+# GIVEN the draft from this run, WHEN the target or notes change, THEN block both kinds of publication.
+for operation in upload publish; do
+  for change in '.draft = false' '.tag_name = "v2.0.1"' '.target_commitish = "bbbbbbb2"' '.body = "Edited notes"'; do
+    DRAFT=$(jq "$change" <<<"$DRAFT") refuse "$operation" 'draft no longer matches'
+  done
+  NOTES='' refuse "$operation" 'Missing validated release notes'
+  REFS='[{"ref":"refs/tags/v2.0.0"}]' refuse "$operation" 'tag v2.0.0 already exists'
+  FAILED_LOOKUP='releases/17' refuse "$operation" 'Lookup failed'
+  FAILED_LOOKUP='matching-refs' refuse "$operation" 'Lookup failed'
+done
+
+# GIVEN a failed Common upload, WHEN the job exits, THEN dependent jobs must see the failure.
+if PUSH_STATUS=1 bash "$SCRIPT" upload; then
+  echo 'The failed Common upload returned success.' >&2
+  exit 1
+fi
+grep -Fq 'nuget push nuget-packages/DomainResult.Common.2.0.0.nupkg ' "$WORK_DIR/writes"
+
+# GIVEN a successful primary upload, WHEN symbols fail, THEN retry only the symbol package.
+: > "$WORK_DIR/writes"
+DRAFT=$(jq '.body |= gsub("\n"; "\r\n")' <<<"$DRAFT")
+bash "$SCRIPT" upload
+if EXTENSION=snupkg PUSH_STATUS=1 bash "$SCRIPT" upload; then
+  echo 'The failed symbol upload returned success.' >&2
+  exit 1
+fi
+EXTENSION=snupkg bash "$SCRIPT" upload
+[[ $(grep -Fc 'DomainResult.Common.2.0.0.nupkg ' "$WORK_DIR/writes") == 1 ]]
+[[ $(grep -Fc 'DomainResult.Common.2.0.0.snupkg ' "$WORK_DIR/writes") == 2 ]]
+grep -q 'nupkg .*--no-symbols' "$WORK_DIR/writes"
+[[ $(grep -c -- '--no-symbols' "$WORK_DIR/writes") == 1 ]]
+bash "$SCRIPT" publish
+grep -Fxq 'draft=false' "$WORK_DIR/patch"
+[[ $(cat "$WORK_DIR/patch") == *"body=$NOTES"* ]]
+printf 'Release safeguards passed.\n'

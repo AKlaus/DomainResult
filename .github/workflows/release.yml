@@ -40,59 +40,19 @@ jobs:
       last-tag: ${{ steps.notes.outputs.last-tag }}
 
     steps:
-    # The inputs reach the scripts as environment variables, never as expressions in a script
-    - name: Check the commit
-      env:
-        COMMIT: ${{ inputs.commit }}
-      run: |
-        if [[ "$GITHUB_REF" != refs/heads/master ]]; then
-          echo "::error::A release runs on master, not on ${GITHUB_REF}."
-          exit 1
-        fi
-        if [[ "$GITHUB_SHA" != "$COMMIT" ]]; then
-          echo "::error::master is at ${GITHUB_SHA}, not at the confirmed ${COMMIT}. Start the release again."
-          exit 1
-        fi
-
-    - name: Check the CI run
-      env:
-        GH_TOKEN: ${{ github.token }}
-        COMMIT: ${{ inputs.commit }}
-      run: |
-        conclusion=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${COMMIT}&event=push&status=completed" \
-          --jq '.workflow_runs[0].conclusion // "missing"')
-        if [[ "$conclusion" != success ]]; then
-          echo "::error::The CI run for ${COMMIT} is '${conclusion}', not 'success'."
-          exit 1
-        fi
-
-    # GitHub creates a missing environment without protection, and nuget.org never deletes a version
-    - name: Check the approval of the nuget environment
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |
-        environment="repos/${GITHUB_REPOSITORY}/environments/nuget"
-        settings=$(gh api "$environment")
-        if ! jq -e 'any(.protection_rules[]?; .type == "required_reviewers" and (.reviewers | length) > 0)' \
-          <<<"$settings" >/dev/null; then
-          echo "::error::The nuget environment needs a required reviewer."
-          exit 1
-        fi
-        if ! jq -e '.deployment_branch_policy.custom_branch_policies' <<<"$settings" >/dev/null; then
-          echo "::error::Restrict nuget deployments to the master branch."
-          exit 1
-        fi
-        policies=$(gh api "$environment/deployment-branch-policies")
-        if ! jq -e '.total_count == 1 and (.branch_policies[0] | .type == "branch" and .name == "master")' \
-          <<<"$policies" >/dev/null; then
-          echo "::error::Replace the v* tag rule with a single branch rule for master in the nuget environment."
-          exit 1
-        fi
-
-    - name: Checkout
+    - &checkout-scripts
+      name: Checkout release scripts
       uses: actions/checkout@v7
       with:
-        sparse-checkout: .github/scripts
+        persist-credentials: false
+        sparse-checkout-cone-mode: false
+        sparse-checkout: /.github/scripts/*.sh
+
+    - name: Check the commit, CI run and nuget environment
+      env:
+        GH_TOKEN: ${{ github.token }}
+        COMMIT: ${{ inputs.commit }}
+      run: bash .github/scripts/release.sh validate
 
     # The script also checks the version and the labels, and fails with the reasons
     - name: Write the release notes
@@ -175,6 +135,7 @@ jobs:
       release-id: ${{ steps.draft.outputs.release-id }}
 
     steps:
+    - *checkout-scripts
     - name: Create the draft release
       id: draft
       env:
@@ -182,40 +143,23 @@ jobs:
         VERSION: ${{ inputs.version }}
         COMMIT: ${{ inputs.commit }}
         NOTES: ${{ needs.validate.outputs.notes }}
-      run: |
-        tag="v${VERSION}"
-        draft_tags=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --paginate \
-          --jq '.[] | select(.draft) | .tag_name')
-        if grep -Fxq -- "$tag" <<<"$draft_tags"; then
-          echo "::error::A draft already uses ${tag}. Check the original run and its packages before retrying."
-          exit 1
-        fi
-        id=$(jq -n --arg tag "$tag" --arg commit "$COMMIT" --arg notes "$NOTES" \
-            '{tag_name: $tag, target_commitish: $commit, name: $tag, body: $notes, draft: true}' |
-          gh api -X POST "repos/${GITHUB_REPOSITORY}/releases" --input - --jq '.id')
-        echo "release-id=${id}" >> "$GITHUB_OUTPUT"
-        printf '## %s\n\n%s\n' "$tag" "$NOTES" >> "$GITHUB_STEP_SUMMARY"
+      run: bash .github/scripts/release.sh draft
 
-  # A separate job keeps the OIDC token away from the restore, build and test steps.
-  publish:
-    needs: notes
+  # Separate jobs keep OIDC away from the build and allow retries without pushing a successful package twice.
+  publish-common:
+    needs: [validate, notes]
     runs-on: ubuntu-latest
-    # Retry only the failed package in the original run. A duplicate version cannot prove the package came from this commit.
-    strategy: &packages
-      fail-fast: false
-      matrix:
-        package: [DomainResult.Common, DomainResult]
-    # The nuget.org policy names this environment, so it refuses tokens from other jobs.
-    # Its required reviewer approves the run before this job starts.
     environment: nuget
     permissions: &publish-permissions
       contents: read
       # Trusted publishing on nuget.org needs the GitHub OIDC token
       id-token: write
     env:
+      PACKAGE: DomainResult.Common
       EXTENSION: nupkg
 
     steps: &publish-steps
+    - *checkout-scripts
     - name: Download packages
       uses: actions/download-artifact@v8
       with:
@@ -229,64 +173,55 @@ jobs:
       with:
         # The nuget.org profile name of the package owner
         user: AlexKlaus
-    # Approval and retries can leave a long gap between creating the draft and publishing it.
-    - &check-draft
-      name: Check the draft and tag
+    - name: Check the draft and upload the package
       env:
         GH_TOKEN: ${{ github.token }}
         RELEASE_ID: ${{ needs.notes.outputs.release-id }}
         VERSION: ${{ inputs.version }}
         COMMIT: ${{ inputs.commit }}
-      run: |
-        draft=$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}")
-        if ! jq -e --arg tag "v${VERSION}" --arg commit "$COMMIT" \
-          '.draft and .tag_name == $tag and .target_commitish == $commit' <<<"$draft" >/dev/null; then
-          echo "::error::The draft no longer matches v${VERSION} at ${COMMIT}."
-          exit 1
-        fi
-        # GitHub ignores target_commitish when the tag already exists.
-        refs=$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/v${VERSION}" --paginate --jq '.[].ref')
-        if grep -Fxq -- "refs/tags/v${VERSION}" <<<"$refs"; then
-          echo "::error::The tag v${VERSION} already exists. Check its commit before continuing."
-          exit 1
-        fi
-    - name: NuGet publish
-      env:
-        PACKAGE: ${{ matrix.package }}
-        VERSION: ${{ inputs.version }}
+        NOTES: ${{ needs.validate.outputs.notes }}
         NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-      run: |
-        options=()
-        if [[ "$EXTENSION" == nupkg ]]; then
-          options+=(--no-symbols)
-        fi
-        dotnet nuget push "nuget-packages/${PACKAGE}.${VERSION}.${EXTENSION}" \
-          --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json "${options[@]}"
+      run: bash .github/scripts/release.sh upload
 
-  # A failed symbol upload must not require another push of the immutable primary package.
-  symbols:
-    needs: [notes, publish]
+  # DomainResult requires the same version of DomainResult.Common.
+  publish:
+    needs: [validate, notes, publish-common]
     runs-on: ubuntu-latest
-    strategy: *packages
     environment: nuget
     permissions: *publish-permissions
     env:
+      PACKAGE: DomainResult
+      EXTENSION: nupkg
+    steps: *publish-steps
+
+  symbols:
+    needs: [validate, notes, publish]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [DomainResult.Common, DomainResult]
+    environment: nuget
+    permissions: *publish-permissions
+    env:
+      PACKAGE: ${{ matrix.package }}
       EXTENSION: snupkg
     steps: *publish-steps
 
   # Publishing the draft creates the tag. If this job fails, re-run it: the packages are already on nuget.org.
   release:
-    needs: [notes, symbols]
+    needs: [validate, notes, symbols]
     runs-on: ubuntu-latest
     permissions:
       contents: write
 
     steps:
-    - *check-draft
-    - name: Publish the release
+    - *checkout-scripts
+    - name: Check the draft and publish the release
       env:
         GH_TOKEN: ${{ github.token }}
         RELEASE_ID: ${{ needs.notes.outputs.release-id }}
-      run: |
-        url=$(gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" -F draft=false --jq '.html_url')
-        echo "Released: ${url}" >> "$GITHUB_STEP_SUMMARY"
+        VERSION: ${{ inputs.version }}
+        COMMIT: ${{ inputs.commit }}
+        NOTES: ${{ needs.validate.outputs.notes }}
+      run: bash .github/scripts/release.sh publish
