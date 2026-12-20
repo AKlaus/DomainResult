@@ -12,15 +12,18 @@ namespace DomainResults.Tests.Mvc;
 [SuppressMessage("ReSharper", "InconsistentNaming")]
 [SuppressMessage("Usage", "xUnit1031:Do not use blocking task operations in test method")]
 [Collection("Sequential")]
-public class ActionResult_Conventions_Tests
+public class ActionResult_Conventions_Tests : IDisposable
 {
+	private readonly int _failedHttpCode = HttpCodeConvention.FailedHttpCode;
+	private readonly string _failedProblemDetailsTitle = HttpCodeConvention.FailedProblemDetailsTitle;
+	private readonly int _notFoundHttpCode = HttpCodeConvention.NotFoundHttpCode;
+	private readonly string _notFoundProblemDetailsTitle = HttpCodeConvention.NotFoundProblemDetailsTitle;
+
 	[Theory]
 	[InlineData(null, 400)]
 	[InlineData(422,  422)]
 	public void FailedHttpCode_Is_Honoured_in_Failed_Response_Test(int? failedHttpCode, int expectedFailedHttpCode)
 	{
-		var defaultValue = HttpCodeConvention.FailedHttpCode;
-
 		// GIVEN a custom HTTP code for errors
 		if (failedHttpCode.HasValue)
 			HttpCodeConvention.FailedHttpCode = failedHttpCode.Value;
@@ -38,16 +41,12 @@ public class ActionResult_Conventions_Tests
 		Assert.Equal(expectedFailedHttpCode, (actionRes.Value as ProblemDetails)!.Status);
 		//		for the IResult (minimal API) conversion
 		res.AssertObjectResultTypeWithProblemDetails(expectedFailedHttpCode);
-
-		HttpCodeConvention.FailedHttpCode = defaultValue;
 	}
 
 	[Theory]
 	[InlineData("1", "1")]
 	public void FailedProblemDetailsTitle_Is_Honoured_in_Error_Response_Test(string? failedTitle, string expectedFailedTitle)
 	{
-		var defaultValue = HttpCodeConvention.FailedProblemDetailsTitle;
-
 		// GIVEN a custom HTTP code for errors
 		if (!string.IsNullOrEmpty(failedTitle))
 			HttpCodeConvention.FailedProblemDetailsTitle = failedTitle;
@@ -65,8 +64,6 @@ public class ActionResult_Conventions_Tests
 		Assert.Equal(expectedFailedTitle, problemDetails!.Title);
 		//		for the IResult (minimal API) conversion
 		res.AssertObjectResultTypeWithProblemDetails(HttpCodeConvention.FailedHttpCode, expectedFailedTitle);
-
-		HttpCodeConvention.FailedProblemDetailsTitle = defaultValue;
 	}
 
 	[Theory]
@@ -74,8 +71,6 @@ public class ActionResult_Conventions_Tests
 	[InlineData(499, 499)]
 	public void NotFoundHttpCode_Is_Honoured_in_NotFound_Response_Test(int? notFoundHttpCode, int expectedNotFoundHttpCode)
 	{
-		var defaultValue = HttpCodeConvention.NotFoundHttpCode;
-
 		// GIVEN a custom HTTP code for 'Not Found'
 		if (notFoundHttpCode.HasValue)
 			HttpCodeConvention.NotFoundHttpCode = notFoundHttpCode.Value;
@@ -93,16 +88,12 @@ public class ActionResult_Conventions_Tests
 		Assert.Equal(expectedNotFoundHttpCode, (actionRes.Value as ProblemDetails)!.Status);
 		//		for the IResult (minimal API) conversion
 		res.AssertObjectResultTypeWithProblemDetails(expectedNotFoundHttpCode);
-
-		HttpCodeConvention.NotFoundHttpCode = defaultValue;
 	}
 
 	[Theory]
 	[InlineData("1", "1")]
 	public void NotFoundHttpDetailsTitle_Is_Honoured_in_NotFound_Response_Test(string? notFoundTitle, string expectedNotFoundTitle)
 	{
-		var defaultValue = HttpCodeConvention.NotFoundProblemDetailsTitle;
-
 		// GIVEN a custom HTTP code for errors
 		if (!string.IsNullOrEmpty(notFoundTitle))
 			HttpCodeConvention.NotFoundProblemDetailsTitle = notFoundTitle;
@@ -119,7 +110,17 @@ public class ActionResult_Conventions_Tests
 		Assert.Equal(expectedNotFoundTitle, problemDetails!.Title);
 		//		for the IResult (minimal API) conversion
 		res.AssertObjectResultTypeWithProblemDetails(HttpCodeConvention.NotFoundHttpCode, expectedNotFoundTitle);
+	}
 
-		HttpCodeConvention.NotFoundProblemDetailsTitle = defaultValue;
+	/// <summary>
+	/// Restores the <see cref="HttpCodeConvention"/> values that a test changed, even when its assertion fails.
+	/// </summary>
+	public void Dispose()
+	{
+		HttpCodeConvention.FailedHttpCode = _failedHttpCode;
+		HttpCodeConvention.FailedProblemDetailsTitle = _failedProblemDetailsTitle;
+		HttpCodeConvention.NotFoundHttpCode = _notFoundHttpCode;
+		HttpCodeConvention.NotFoundProblemDetailsTitle = _notFoundProblemDetailsTitle;
+		GC.SuppressFinalize(this);
 	}
 }

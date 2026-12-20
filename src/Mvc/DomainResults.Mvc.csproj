@@ -18,11 +18,6 @@ Converts an HttpResponseMessage of a remote API back to a IDomainResult-based ob
 		<!-- For .NET older than v3 need to reference 'Microsoft.AspNetCore.Mvc' package instead -->
 		<FrameworkReference Include="Microsoft.AspNetCore.App" />
 	</ItemGroup>
-	
-	<ItemGroup>
-		<Compile Remove="Helpers\GenericUrlActionHelper.cs" />
-		<Compile Remove="Helpers\InternalExpressionHelper.cs" />
-	</ItemGroup>
 
 	<ItemGroup>
 		<ProjectReference Include="..\Common\DomainResults.Common.csproj" />
