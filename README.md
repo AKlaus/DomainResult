@@ -470,6 +470,10 @@ builder.Services.AddProblemDetails(options =>
     });
 ```
 
+The customisation runs for every `ProblemDetails` response of the app.
+So it also logs invalid model state and the responses of `UseExceptionHandler()`.
+The exception handler has already logged its exception, so each unhandled exception gets a second entry.
+
 A custom MVC `ProblemDetailsFactory` can log too, but only the `IActionResult` conversion calls it.
 
 ## Alternative solutions
