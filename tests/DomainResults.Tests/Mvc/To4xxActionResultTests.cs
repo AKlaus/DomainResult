@@ -8,6 +8,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using Xunit;
 
@@ -113,6 +115,31 @@ public class To_4xx_ActionResult_Tests
 		Assert.True(resultBody.GetProperty("customWriter").GetBoolean());
 	}
 
+	[Fact]
+	public async Task Failed_DomainResult_With_ProblemDetails_Customisation_That_Logs()
+	{
+		// GIVEN a customisation that logs the HTTP code, the title and the detail, as the README shows
+		var domainResult = DomainResult.NotFound("1");
+		var logs = new LogCollector(typeof(To_4xx_ActionResult_Tests).FullName!);
+
+		void AddLoggingCustomisation(IServiceCollection services)
+		{
+			services.AddSingleton<ILoggerProvider>(logs);
+			services.AddProblemDetails(o => o.CustomizeProblemDetails = c =>
+				{
+					var logger = c.HttpContext.RequestServices.GetRequiredService<ILogger<To_4xx_ActionResult_Tests>>();
+					logger.LogWarning("{Status} {Title}: {Detail}", c.ProblemDetails.Status, c.ProblemDetails.Title, c.ProblemDetails.Detail);
+				});
+		}
+
+		// WHEN the IActionResult and the IResult conversions run
+		await domainResult.ToActionResult().ExecuteToJsonAsync(AddLoggingCustomisation);
+		await domainResult.ToResult().ExecuteToJsonAsync(AddLoggingCustomisation);
+
+		// THEN each conversion logs one warning with the HTTP code, the title and the detail
+		Assert.Equal([(LogLevel.Warning, "404 Not Found: 1"), (LogLevel.Warning, "404 Not Found: 1")], logs.Entries);
+	}
+
 	#region Auxiliary methods [PRIVATE] -----------------------------------
 
 	/// <summary>
@@ -209,6 +236,21 @@ public class To_4xx_ActionResult_Tests
 		public bool CanWrite(ProblemDetailsContext context) => true;
 		public ValueTask WriteAsync(ProblemDetailsContext context)
 			=> new(context.HttpContext.Response.WriteAsync("{\"customWriter\":true}"));
+	}
+
+	/// <summary>
+	///		An <see cref="ILoggerProvider"/> that keeps the level and the message of each log entry in one category
+	/// </summary>
+	private sealed class LogCollector(string category) : ILoggerProvider, ILogger
+	{
+		public List<(LogLevel level, string message)> Entries { get; } = [];
+
+		public ILogger CreateLogger(string categoryName) => categoryName == category ? this : NullLogger.Instance;
+		public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+		public bool IsEnabled(LogLevel logLevel) => true;
+		public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+			=> Entries.Add((logLevel, formatter(state, exception)));
+		public void Dispose() { }
 	}
 
 	#endregion // Auxiliary methods [PRIVATE] -----------------------------
