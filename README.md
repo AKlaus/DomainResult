@@ -456,6 +456,22 @@ The `IResult` conversion writes it with the `IProblemDetailsService`. So the two
 | Custom `IProblemDetailsWriter`                                        | Does not apply, as for `ControllerBase.Problem()` | Applies                                            |
 | The customisation reads the `errorAction` extensions and the `errors` | No                                                | Yes                                                |
 
+#### Logging error responses
+
+The library does not log. To log every error response of both conversions, log in the customisation:
+
+```csharp
+builder.Services.AddProblemDetails(options =>
+    options.CustomizeProblemDetails = context =>
+    {
+        var logger = context.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>();
+        logger.LogWarning("{Status} {Title}: {Detail}",
+            context.ProblemDetails.Status, context.ProblemDetails.Title, context.ProblemDetails.Detail);
+    });
+```
+
+A custom MVC `ProblemDetailsFactory` can log too, but only the `IActionResult` conversion calls it.
+
 ## Alternative solutions
 
 The problem solved here is not unique, so how does _DomainResult_ stand out?
