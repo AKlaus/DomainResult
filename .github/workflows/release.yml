@@ -2,7 +2,7 @@ name: Release
 # The version shows in the run list and on the approval page of the nuget environment
 run-name: Release v${{ inputs.version }}
 
-# A run releases one version from one commit of master. The release skill starts it, after the
+# A run releases one version from one commit of master. The `gh-release` skill starts it, after the
 # maintainer confirms the version, the commit, and the notes. Nothing reaches nuget.org before the
 # maintainer approves the publish job.
 on:
@@ -17,7 +17,7 @@ on:
         required: true
         type: string
       notes_sha256:
-        description: The SHA-256 of the notes that the maintainer confirmed, as the release skill prints it
+        description: The SHA-256 of the notes that the maintainer confirmed, as the `gh-release` skill prints it
         required: true
         type: string
 

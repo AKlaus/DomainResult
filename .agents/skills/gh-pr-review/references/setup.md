@@ -13,7 +13,7 @@ for resource owner `AKlaus` and only the `DomainResult` repository, with these p
 | Pull requests | Read and write | every PR action, and `resolve` on a general comment |
 | Contents | Read and write | `fetch`, `review`, `complete`, and `resolve` or `unresolve` on a review thread |
 | Issues | Read-only | `issue` |
-| Actions | Read and write | `start` of the `release` skill, which shares this token |
+| Actions | Read and write | `start` of the `gh-release` skill, which shares this token |
 | Metadata | Read-only | GitHub selects it by itself |
 
 GitHub's `resolveReviewThread` mutation needs **Contents → Read and write** although it changes

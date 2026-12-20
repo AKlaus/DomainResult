@@ -1,9 +1,9 @@
 ---
-name: release
+name: gh-release
 description: Release the DomainResult and DomainResult.Common packages to nuget.org. Proposes the next version from the issues since the last release, shows the release notes, and starts the release workflow on GitHub after the maintainer confirms. Trigger on requests to release, publish, or ship the packages, to choose or propose the next version, or to preview the release notes, including a dry run.
 ---
 
-# Release Skill
+# GitHub Release Skill
 
 GitHub runs the whole release: `.github/workflows/release.yml` checks, builds, drafts the notes,
 publishes to nuget.org, and creates the tag. This skill only starts it.
@@ -11,7 +11,7 @@ publishes to nuget.org, and creates the tag. This skill only starts it.
 ## Execution rules
 
 - Run this skill only when the maintainer asks for a release or a preview of one.
-- Every GitHub call goes through `bash .agents/skills/release/scripts/run.sh <action>`, run from
+- Every GitHub call goes through `bash .agents/skills/gh-release/scripts/run.sh <action>`, run from
   the repository root. Never call the API, `gh`, or `.github/scripts/release-notes.sh` directly.
 - Never run `start` without an explicit confirmation from the maintainer in the same session, for
   that version, that commit, and those notes. A confirmation of another version or an earlier
@@ -38,7 +38,7 @@ publishes to nuget.org, and creates the tag. This skill only starts it.
 
 ## Actions
 
-Each command below follows `bash .agents/skills/release/scripts/run.sh`.
+Each command below follows `bash .agents/skills/gh-release/scripts/run.sh`.
 
 | Goal | Command |
 |---|---|
@@ -71,7 +71,7 @@ The skill uses the token and the repository of the `gh-pr-review` skill, as
 The skill needs the GitHub CLI (`gh`), `jq` 1.7 or newer, and `openssl`. `gh` does not have to be
 signed in: the skill passes the token in `GH_TOKEN`.
 
-If your agent asks before it runs a command, allow `bash .agents/skills/release/scripts/run.sh *`.
+If your agent asks before it runs a command, allow `bash .agents/skills/gh-release/scripts/run.sh *`.
 
 In **Settings → Environments → nuget**, require the maintainer as a reviewer and turn **Prevent self-review** off.
 Under **Deployment branches and tags**, replace the `v*` tag rule with a single branch rule for `master`.
@@ -82,7 +82,7 @@ After you change `scripts/run.sh` or `.github/scripts/release-notes.sh`, run its
 repository root. They do not contact GitHub, and they start no release.
 
 ```bash
-bash .agents/skills/release/tests/run.sh
+bash .agents/skills/gh-release/tests/run.sh
 bash .github/scripts/tests/release-notes.sh
 ```
 

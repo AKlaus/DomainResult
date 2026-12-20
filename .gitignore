@@ -20,8 +20,6 @@ mono_crash.*
 [Dd]ebug/
 [Dd]ebugPublic/
 [Rr]elease/
-# The release skill, not a build result
-!/.agents/skills/release/
 [Rr]eleases/
 x64/
 x86/

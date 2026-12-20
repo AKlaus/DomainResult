@@ -20,7 +20,7 @@
 # exists, the notes have no line, or VERSION is not accepted. It also fails when the notes do not match
 # NOTES_SHA256, the notesSha256 of the notes that the maintainer confirmed.
 #
-# The release workflow and the release skill both run it, so it must run on bash 3.2 and jq 1.7.1,
+# The release workflow and the `gh-release` skill both run it, so it must run on bash 3.2 and jq 1.7.1,
 # the macOS defaults. Its tests: bash .github/scripts/tests/release-notes.sh
 
 set -euo pipefail

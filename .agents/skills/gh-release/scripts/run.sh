@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# scripts/run.sh — Single entry point of the release skill. Agents always use this script.
+# scripts/run.sh — Single entry point of the `gh-release` skill. Agents always use this script.
 #
 # Usage:
-#   bash .agents/skills/release/scripts/run.sh prepare [version]                         # the next release; changes nothing
-#   bash .agents/skills/release/scripts/run.sh start <version> <commit> <notes_sha256>   # run release.yml on master
+#   bash .agents/skills/gh-release/scripts/run.sh prepare [version]                         # the next release; changes nothing
+#   bash .agents/skills/gh-release/scripts/run.sh start <version> <commit> <notes_sha256>   # run release.yml on master
 #
 # The token comes from the lookup of the gh-pr-review skill, and the repository from its
 # PROJECT_CFG.md. The GitHub calls go through `gh api`, with the token in GH_TOKEN. Both actions run
@@ -32,7 +32,7 @@ plural() {
   if (($1 == 1)); then printf '%s %s' "$1" "$2"; else printf '%s %ss' "$1" "$2"; fi
 }
 
-ACTION="${1:?Usage: bash .agents/skills/release/scripts/run.sh <prepare [version] | start <version> <commit> <notes_sha256>>}"
+ACTION="${1:?Usage: bash .agents/skills/gh-release/scripts/run.sh <prepare [version] | start <version> <commit> <notes_sha256>>}"
 shift
 
 case "$ACTION" in
@@ -44,7 +44,7 @@ case "$ACTION" in
   *) fail "Unknown action '${ACTION}'. Valid: prepare | start" ;;
 esac
 
-command -v gh >/dev/null 2>&1 || fail "the release skill needs the GitHub CLI (gh). See .agents/skills/release/SKILL.md."
+command -v gh >/dev/null 2>&1 || fail "the gh-release skill needs the GitHub CLI (gh). See .agents/skills/gh-release/SKILL.md."
 
 # Use the same host for token lookup, the downloaded script and its API calls.
 export GH_HOST=github.com
@@ -77,7 +77,7 @@ case "$ACTION" in
     printf 'Proposed version: %s\n' "$(jq -br '.proposedVersion' <<<"$RESULT")"
     printf 'Release v%s from %s (last release %s, %s)?\n' \
       "$VERSION" "${BRANCH_HEAD:0:7}" "$(jq -br '.lastTag' <<<"$RESULT")" "$COUNTS"
-    printf 'After the confirmation: bash .agents/skills/release/scripts/run.sh start %s %s %s\n' \
+    printf 'After the confirmation: bash .agents/skills/gh-release/scripts/run.sh start %s %s %s\n' \
       "$VERSION" "$BRANCH_HEAD" "$(jq -br '.notesSha256' <<<"$RESULT")"
     ;;
   start)

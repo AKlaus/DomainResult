@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Tests for .agents/skills/release/scripts/run.sh. A stub of `gh` logs its arguments and answers from
+# Tests for .agents/skills/gh-release/scripts/run.sh. A stub of `gh` logs its arguments and answers from
 # the variables of each case, and a stub notes script stands in for release-notes.sh, so no case
 # contacts GitHub or starts a release. Run from the repository root, on the macOS defaults as well:
 #
-#   bash .agents/skills/release/tests/run.sh
-#   /bin/bash .agents/skills/release/tests/run.sh
+#   bash .agents/skills/gh-release/tests/run.sh
+#   /bin/bash .agents/skills/gh-release/tests/run.sh
 
 set -uo pipefail
 
@@ -15,12 +15,12 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 # A copy of the skill beside the config of gh-pr-review, as in the repository. The token comes from
 # the private config, so the cases never read a real one.
 FIXTURE="${WORK_DIR}/repo"
-mkdir -p "${FIXTURE}/.agents/skills/release/scripts" "${FIXTURE}/.agents/skills/gh-pr-review/scripts"
-cp "${REPO_ROOT}/.agents/skills/release/scripts/run.sh" "${FIXTURE}/.agents/skills/release/scripts/run.sh"
+mkdir -p "${FIXTURE}/.agents/skills/gh-release/scripts" "${FIXTURE}/.agents/skills/gh-pr-review/scripts"
+cp "${REPO_ROOT}/.agents/skills/gh-release/scripts/run.sh" "${FIXTURE}/.agents/skills/gh-release/scripts/run.sh"
 cp "${REPO_ROOT}/.agents/skills/gh-pr-review/scripts/config.sh" "${FIXTURE}/.agents/skills/gh-pr-review/scripts/config.sh"
 printf 'GITHUB_REPOSITORY=acme/widgets\n' >"${FIXTURE}/.agents/skills/gh-pr-review/PROJECT_CFG.md"
 printf 'GITHUB_TOKEN=fake-token\n' >"${FIXTURE}/.agents/skills/gh-pr-review/PROJECT_CFG.Local.md"
-RUN="${FIXTURE}/.agents/skills/release/scripts/run.sh"
+RUN="${FIXTURE}/.agents/skills/gh-release/scripts/run.sh"
 
 SHA='1111111111111111111111111111111111111111'
 # The SHA-256 of the notes that the stub notes script returns

@@ -177,4 +177,4 @@ Its `references/scope.md` defines which lines count, and the exemptions from the
 - For pull request work, such as creating, reviewing, sizing, or merging a PR, or addressing
   review comments, follow `.agents/skills/gh-pr-review/SKILL.md`.
 - For release work, such as choosing the next version or starting a release, follow
-  `.agents/skills/release/SKILL.md`.
+  `.agents/skills/gh-release/SKILL.md`.
