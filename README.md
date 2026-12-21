@@ -182,6 +182,11 @@ Task<(int val, IDomainResult state)> res = IDomainResult.NotFoundTask<int>();  /
 
 // 'Unauthorized' response
 (value, state) = IDomainResult.Unauthorized<int>(); // value = 0, state.Status is 'Unauthorized'
+
+// The other statuses follow the same pattern
+IDomainResult res = IDomainResult.Conflict("Ahh!");                // res.Status is 'Conflict'
+IDomainResult res = IDomainResult.ContentTooLarge("Ahh!");         // res.Status is 'ContentTooLarge'
+IDomainResult res = IDomainResult.CriticalDependencyError("Ahh!"); // res.Status is 'CriticalDependencyError'
 ```
 
 _Notes_:
