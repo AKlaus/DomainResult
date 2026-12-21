@@ -126,7 +126,7 @@ The above returns:
 - Install [DomainResult.Common](https://www.nuget.org/packages/DomainResult.Common) NuGet package for the _Domain Layer_ (aka _Business Layer_) projects. If the _Domain Layer_ is inside the _Web API_ project, then skip this step.
 - Follow the documentation below, `samples` in the repo and common sense.
 
-`DomainResult` targets `.NET 8`, `.NET 9`, `.NET 10` and `.NET 11` (for .NET v3 – v7 support see older versions of the library). `DomainResult.Common` targets `.NET Standard 2.1`.
+`DomainResult` targets `.NET 8-11` (for .NET v3 – v7 support see older versions of the library). `DomainResult.Common` targets `.NET Standard 2.1`.
 
 ## 'DomainResult.Common' package. Returning result from Domain Layer method
 
