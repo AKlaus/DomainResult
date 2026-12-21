@@ -21,6 +21,9 @@ internal static partial class RoutesExtension
 		app.MapGet("Get200OkWithNumberTask", () => service.GetSuccessWithNumericValueTask().ToResult())
 		   .WithTags("Success: 200 Ok");
 		
+		app.MapGet("Get200OkWithNumberValueTask", () => service.GetSuccessWithNumericValueValueTask().ToResult())
+		   .WithTags("Success: 200 Ok");
+		
 		app.MapGet("Get200OkTupleWithNumber", () => service.GetSuccessWithNumericValueTuple().ToResult())
 		   .WithTags("Success: 200 Ok");
 				

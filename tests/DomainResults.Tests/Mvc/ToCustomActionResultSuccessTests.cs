@@ -101,6 +101,46 @@ public class To_Custom_ActionResult_Success_Tests
 	}
 	public static readonly IEnumerable<object[]> ValueResultTaskTestCases = GetValueResultTestCases(true);
 
+	[Fact]
+	public async Task DomainResult_ValueTask_Converted_To_CreatedResult_Test()
+	{
+		// GIVEN a successful domain result in a ValueTask
+		var domainValueTask = ValueTask.FromResult(DomainResult.Success(10));
+		var urlUri = new Uri(ExpectedUrl);
+
+		// WHEN convert it to ActionResult
+		var actionResult = await domainValueTask.ToCustomActionResult(val => new CreatedResult(urlUri, val));
+		// and to ActionResult<T>
+		var actionResultOfT = await domainValueTask.ToCustomActionResultOfT(val => new CreatedResult(urlUri, val));
+		// and to IResult
+		var res = await domainValueTask.ToCustomResult(val => TypedResults.Created(urlUri, val));
+
+		// THEN each response is 201 (Created) with the value and the location URL
+		Then_Response_Is_ActionResult_Type_And_Value_And_Url_Are_Correct(actionResult, 10);
+		Then_Response_Is_ActionResult_Type_And_Value_And_Url_Are_Correct(actionResultOfT, 10);
+		Then_Response_Is_IResult_Type_And_Value_And_Url_Are_Correct(res, 10);
+	}
+
+	[Fact]
+	public async Task ValueResult_ValueTask_Converted_To_CreatedResult_Test()
+	{
+		// GIVEN a successful tuple in a ValueTask
+		var domainValueTask = ValueTask.FromResult(IDomainResult.Success(10));
+		var urlUri = new Uri(ExpectedUrl);
+
+		// WHEN convert it to ActionResult
+		var actionResult = await domainValueTask.ToCustomActionResult(val => new CreatedResult(urlUri, val));
+		// and to ActionResult<T>
+		var actionResultOfT = await domainValueTask.ToCustomActionResultOfT(val => new CreatedResult(urlUri, val));
+		// and to IResult
+		var res = await domainValueTask.ToCustomResult(val => TypedResults.Created(urlUri, val));
+
+		// THEN each response is 201 (Created) with the value and the location URL
+		Then_Response_Is_ActionResult_Type_And_Value_And_Url_Are_Correct(actionResult, 10);
+		Then_Response_Is_ActionResult_Type_And_Value_And_Url_Are_Correct(actionResultOfT, 10);
+		Then_Response_Is_IResult_Type_And_Value_And_Url_Are_Correct(res, 10);
+	}
+
 	#region Auxiliary methods [PRIVATE] -----------------------------------
 
 	private const string ExpectedUrl = "http://localhost/";

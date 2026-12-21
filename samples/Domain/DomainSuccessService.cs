@@ -14,4 +14,6 @@ public class DomainSuccessService
 	public Task<IDomainResult>		  GetSuccessTask()						=> DomainResult.SuccessTask();
 	public Task<IDomainResult<int>>	  GetSuccessWithNumericValueTask()		=> DomainResult.SuccessTask(10);
 	public Task<(int, IDomainResult)> GetSuccessWithNumericValueTupleTask()	=> IDomainResult.SuccessTask(10);
+
+	public ValueTask<IDomainResult<int>> GetSuccessWithNumericValueValueTask() => ValueTask.FromResult(DomainResult.Success(10));
 }

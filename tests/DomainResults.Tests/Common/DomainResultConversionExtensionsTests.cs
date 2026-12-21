@@ -52,6 +52,17 @@ public class DomainResult_Conversion_Extensions_Tests
 		Assert.Equal(0, domainResultOfT.Value);
 		Assert.Equal("Bla", domainResultOfT.Errors.Single());
 	}
+
+	[Fact]
+	public async Task Errored_IDomainResult_ValueTask_Converts_To_IDomainResultOfT_Task()
+	{
+		var domainResult = ValueTask.FromResult(DomainResult.Failed("Bla"));
+		var domainResultOfT = await domainResult.To<int>();
+		
+		Assert.False(domainResultOfT.IsSuccess);
+		Assert.Equal(0, domainResultOfT.Value);
+		Assert.Equal("Bla", domainResultOfT.Errors.Single());
+	}
 	#endregion
 	
 	#region Tests of converting IDomainResult<T> to IDomainResult<V>
@@ -91,6 +102,17 @@ public class DomainResult_Conversion_Extensions_Tests
 	public async Task Errored_IDomainResultOfT_Task_Converts_To_IDomainResultOfV_Task()
 	{
 		var domainResult = DomainResult.FailedTask<int>("Bla");
+		var domainResultOfT = await domainResult.To<int,char>();
+		
+		Assert.False(domainResultOfT.IsSuccess);
+		Assert.Equal('\0' /* aka `default(char)` */, domainResultOfT.Value);
+		Assert.Equal("Bla", domainResultOfT.Errors.Single());
+	}
+
+	[Fact]
+	public async Task Errored_IDomainResultOfT_ValueTask_Converts_To_IDomainResultOfV_Task()
+	{
+		var domainResult = ValueTask.FromResult(DomainResult.Failed<int>("Bla"));
 		var domainResultOfT = await domainResult.To<int,char>();
 		
 		Assert.False(domainResultOfT.IsSuccess);

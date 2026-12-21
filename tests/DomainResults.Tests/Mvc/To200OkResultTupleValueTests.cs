@@ -97,5 +97,38 @@ public class To_200_OkResult_TupleValue_Tests
 		[Task.FromResult((new TestDto("1"), IDomainResult.Success()))]
 	];
 	#endregion // Test of successful 'Task<(TValue, IDomainResult)>' response conversion ------
+
+	#region Test of successful 'ValueTask<(TValue, IDomainResult)>' response conversion -------
+
+	[Fact]
+	public async Task ValueResult_ValueTask_Converted_ToActionResult_Test()
+	{
+		// GIVEN a successful tuple in a ValueTask
+		var tupleValueTask = ValueTask.FromResult(IDomainResult.Success(10));
+
+		// WHEN convert it to ActionResult
+		var actionRes = await tupleValueTask.ToActionResult();
+		// and to ActionResult<T>
+		var actionResOfT = await tupleValueTask.ToActionResultOfT();
+
+		// THEN the response is OK with the value
+		Assert.Equal(10, Assert.IsType<OkObjectResult>(actionRes).Value);
+		Assert.Null(actionResOfT.Result);
+		Assert.Equal(10, actionResOfT.Value);
+	}
+
+	[Fact]
+	public async Task ValueResult_ValueTask_Converted_ToIResult_Test()
+	{
+		// GIVEN a successful tuple in a ValueTask
+		var tupleValueTask = ValueTask.FromResult(IDomainResult.Success(10));
+
+		// WHEN convert it to IResult
+		var res = await tupleValueTask.ToResult();
+
+		// THEN the response is OK with the value
+		res.AssertOkObjectResultTypeAndValue(10);
+	}
+	#endregion // Test of successful 'ValueTask<(TValue, IDomainResult)>' response conversion -
 }
 
