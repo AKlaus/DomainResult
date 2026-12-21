@@ -151,8 +151,8 @@ And `IDomainResult<T>` interface that also adds
 T Value { get; }
 // Returns `true` and the value if the status is successful
 bool TryGetValue(out T value);
-// Splits the result into the value and the status: var (value, state) = result;
-void Deconstruct(out T value, out IDomainResult details);
+// Splits the result into the value and the status
+var (value, state) = result;
 ```
 
 It has **60+ static factory methods** to return a successful or unsuccessful result from the domain method with one of the following types:
