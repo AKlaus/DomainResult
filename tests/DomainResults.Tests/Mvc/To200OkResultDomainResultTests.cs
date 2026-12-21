@@ -88,13 +88,13 @@ public class To_200_OkResult_DomainResult_Tests
 	[Fact]
 	public async Task DomainResult_With_Value_ValueTask_Converted_ToActionResult_Test()
 	{
-		// GIVEN a successful domain result in a ValueTask
-		var domainValueTask = ValueTask.FromResult(DomainResult.Success(10));
+		// GIVEN a successful domain result
+		var domainValue = DomainResult.Success(10);
 
-		// WHEN convert it to ActionResult
-		var actionRes = await domainValueTask.ToActionResult();
+		// WHEN convert a ValueTask of it to ActionResult
+		var actionRes = await ValueTask.FromResult(domainValue).ToActionResult();
 		// and to ActionResult<T>
-		var actionResOfT = await domainValueTask.ToActionResultOfT();
+		var actionResOfT = await ValueTask.FromResult(domainValue).ToActionResultOfT();
 
 		// THEN the response is OK with the value
 		Assert.Equal(10, Assert.IsType<OkObjectResult>(actionRes).Value);
@@ -105,11 +105,11 @@ public class To_200_OkResult_DomainResult_Tests
 	[Fact]
 	public async Task DomainResult_With_Value_ValueTask_Converted_ToIResult_Test()
 	{
-		// GIVEN a successful domain result in a ValueTask
-		var domainValueTask = ValueTask.FromResult(DomainResult.Success(10));
+		// GIVEN a successful domain result
+		var domainValue = DomainResult.Success(10);
 
-		// WHEN convert it to IResult
-		var res = await domainValueTask.ToResult();
+		// WHEN convert a ValueTask of it to IResult
+		var res = await ValueTask.FromResult(domainValue).ToResult();
 
 		// THEN the response is OK with the value
 		res.AssertOkObjectResultTypeAndValue(10);

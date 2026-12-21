@@ -103,13 +103,13 @@ public class To_200_OkResult_TupleValue_Tests
 	[Fact]
 	public async Task ValueResult_ValueTask_Converted_ToActionResult_Test()
 	{
-		// GIVEN a successful tuple in a ValueTask
-		var tupleValueTask = ValueTask.FromResult(IDomainResult.Success(10));
+		// GIVEN a successful tuple
+		var tupleValue = IDomainResult.Success(10);
 
-		// WHEN convert it to ActionResult
-		var actionRes = await tupleValueTask.ToActionResult();
+		// WHEN convert a ValueTask of it to ActionResult
+		var actionRes = await ValueTask.FromResult(tupleValue).ToActionResult();
 		// and to ActionResult<T>
-		var actionResOfT = await tupleValueTask.ToActionResultOfT();
+		var actionResOfT = await ValueTask.FromResult(tupleValue).ToActionResultOfT();
 
 		// THEN the response is OK with the value
 		Assert.Equal(10, Assert.IsType<OkObjectResult>(actionRes).Value);
@@ -120,11 +120,11 @@ public class To_200_OkResult_TupleValue_Tests
 	[Fact]
 	public async Task ValueResult_ValueTask_Converted_ToIResult_Test()
 	{
-		// GIVEN a successful tuple in a ValueTask
-		var tupleValueTask = ValueTask.FromResult(IDomainResult.Success(10));
+		// GIVEN a successful tuple
+		var tupleValue = IDomainResult.Success(10);
 
-		// WHEN convert it to IResult
-		var res = await tupleValueTask.ToResult();
+		// WHEN convert a ValueTask of it to IResult
+		var res = await ValueTask.FromResult(tupleValue).ToResult();
 
 		// THEN the response is OK with the value
 		res.AssertOkObjectResultTypeAndValue(10);

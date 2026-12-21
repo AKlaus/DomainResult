@@ -104,16 +104,16 @@ public class To_Custom_ActionResult_Success_Tests
 	[Fact]
 	public async Task DomainResult_ValueTask_Converted_To_CreatedResult_Test()
 	{
-		// GIVEN a successful domain result in a ValueTask
-		var domainValueTask = ValueTask.FromResult(DomainResult.Success(10));
+		// GIVEN a successful domain result
+		var domainValue = DomainResult.Success(10);
 		var urlUri = new Uri(ExpectedUrl);
 
-		// WHEN convert it to ActionResult
-		var actionResult = await domainValueTask.ToCustomActionResult(val => new CreatedResult(urlUri, val));
+		// WHEN convert a ValueTask of it to ActionResult
+		var actionResult = await ValueTask.FromResult(domainValue).ToCustomActionResult(val => new CreatedResult(urlUri, val));
 		// and to ActionResult<T>
-		var actionResultOfT = await domainValueTask.ToCustomActionResultOfT(val => new CreatedResult(urlUri, val));
+		var actionResultOfT = await ValueTask.FromResult(domainValue).ToCustomActionResultOfT(val => new CreatedResult(urlUri, val));
 		// and to IResult
-		var res = await domainValueTask.ToCustomResult(val => TypedResults.Created(urlUri, val));
+		var res = await ValueTask.FromResult(domainValue).ToCustomResult(val => TypedResults.Created(urlUri, val));
 
 		// THEN each response is 201 (Created) with the value and the location URL
 		Then_Response_Is_ActionResult_Type_And_Value_And_Url_Are_Correct(actionResult, 10);
@@ -124,16 +124,16 @@ public class To_Custom_ActionResult_Success_Tests
 	[Fact]
 	public async Task ValueResult_ValueTask_Converted_To_CreatedResult_Test()
 	{
-		// GIVEN a successful tuple in a ValueTask
-		var domainValueTask = ValueTask.FromResult(IDomainResult.Success(10));
+		// GIVEN a successful tuple
+		var domainValue = IDomainResult.Success(10);
 		var urlUri = new Uri(ExpectedUrl);
 
-		// WHEN convert it to ActionResult
-		var actionResult = await domainValueTask.ToCustomActionResult(val => new CreatedResult(urlUri, val));
+		// WHEN convert a ValueTask of it to ActionResult
+		var actionResult = await ValueTask.FromResult(domainValue).ToCustomActionResult(val => new CreatedResult(urlUri, val));
 		// and to ActionResult<T>
-		var actionResultOfT = await domainValueTask.ToCustomActionResultOfT(val => new CreatedResult(urlUri, val));
+		var actionResultOfT = await ValueTask.FromResult(domainValue).ToCustomActionResultOfT(val => new CreatedResult(urlUri, val));
 		// and to IResult
-		var res = await domainValueTask.ToCustomResult(val => TypedResults.Created(urlUri, val));
+		var res = await ValueTask.FromResult(domainValue).ToCustomResult(val => TypedResults.Created(urlUri, val));
 
 		// THEN each response is 201 (Created) with the value and the location URL
 		Then_Response_Is_ActionResult_Type_And_Value_And_Url_Are_Correct(actionResult, 10);
