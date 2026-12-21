@@ -135,7 +135,7 @@ A tiny package with no dependency on `Microsoft.AspNetCore.*` namespaces that pr
 - data types for returning from domain operations (wraps up the returned value and adds operation status with error messages if applicable);
 - extension methods to effortlessly form the desired response.
 
-It's built around `IDomainResult` interface that has 3 properties:
+It's built around `IDomainResult` interface that has these properties:
 
 ```csharp
 IReadOnlyCollection<string> Errors { get; } // Collection of error messages if any
