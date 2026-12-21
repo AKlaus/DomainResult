@@ -191,6 +191,7 @@ IDomainResult res = IDomainResult.CriticalDependencyError("Ahh!"); // res.Status
 
 _Notes_:
 
+- The class of the factory method sets the returned type. `IDomainResult.Failed<T>()` returns `(T, IDomainResult)`, and `DomainResult.Failed<T>()` returns `IDomainResult<T>`. The same applies to the other statuses.
 - The `Task` suffix on the factory methods indicates that the returned type is wrapped in a `Task` (e.g. `SuccessTask()`, `FailedTask()`, `NotFoundTask()`, `UnauthorizedTask()`).
 - All factory methods of unsuccessful results take an optional `string` message. `Failed()` and `NotFound()` can also take `IEnumerable<string>`. `Failed()` can also take [ValidationResult](https://docs.microsoft.com/en-us/dotnet/api/system.componentmodel.dataannotations.validationresult). Then `Errors` shows the member names in brackets, and a cast to `IValidationErrorsProvider` gives the messages keyed by member name.
 
