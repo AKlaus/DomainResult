@@ -375,7 +375,7 @@ When returning a standard `200` or `204` HTTP code is not enough, there are exte
 
 The custom conversion runs for a `null` value too, and decides the response itself.
 
-Examples of returning [201 Created](https://httpstatuses.com/201) along with a location header field pointing to the created resource (as per [RFC7231](https://tools.ietf.org/html/rfc7231#section-7.2)):
+Examples of returning [201 Created](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/201) along with a location header field pointing to the created resource (as per [RFC7231](https://tools.ietf.org/html/rfc7231#section-7.2)):
 
 #### Example (custom response for IActionResult)
 
@@ -404,9 +404,9 @@ public IActionResult GetById([FromRoute] int id)
 
 It works with any of extensions in `Microsoft.AspNetCore.Mvc.ControllerBase`. Here are some:
 
-- [AcceptedAtAction](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.acceptedataction) and [AcceptedAtRoute](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.acceptedatroute) for HTTP code [202 Accepted](https://httpstatuses.com/202);
+- [AcceptedAtAction](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.acceptedataction) and [AcceptedAtRoute](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.acceptedatroute) for HTTP code [202 Accepted](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/202);
 - [File](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.File) or [PhysicalFile](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.PhysicalFile) for returning `200 OK` with the specified `Content-Type`, and the specified file name;
-- [Redirect](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.Redirect), [RedirectToRoute](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.RedirectToRoute), [RedirectToAction](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.RedirectToAction) for returning [302 Found](https://httpstatuses.com/302) with various details.
+- [Redirect](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.Redirect), [RedirectToRoute](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.RedirectToRoute), [RedirectToAction](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.RedirectToAction) for returning [302 Found](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/302) with various details.
 
 #### Example (custom response for IResult)
 
@@ -443,7 +443,7 @@ string NotFoundProblemDetailsTitle { get; set; }  = "Not Found";
 Feel free to change them (hmm... remember they're static, with all the pros and cons). The reasons you may want it:
 
 - Localisation of the titles
-- Favour [422](https://httpstatuses.com/422) HTTP code instead of [400](https://httpstatuses.com/400) (see opinions [here](https://stackoverflow.com/a/52098667/968003) and [here](https://stackoverflow.com/a/20215807/968003)).
+- Favour [422](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/422) HTTP code instead of [400](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/400) (see opinions [here](https://stackoverflow.com/a/52098667/968003) and [here](https://stackoverflow.com/a/20215807/968003)).
 
 The extension methods also support a custom response for special cases when the `IDomainResult.Status` requires a different handler:
 
