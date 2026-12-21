@@ -215,6 +215,8 @@ Task<IDomainResult<int>>    resOfInt = failedResultTask.To<int>();  // from Task
 
 ValueTask<IDomainResult> failedResultValueTask = ValueTask.FromResult(failedResult);
 Task<IDomainResult<int>> resOfIntTask = failedResultValueTask.To<int>(); // from ValueTask<IDomainResult> to Task<IDomainResult<T>>
+
+Task<IDomainResult<long>> resOfLongTask = resOfIntTask.To<int, long>();  // from Task<IDomainResult<T>> to Task<IDomainResult<V>>, needs both types
 ```
 Note that returning [Tuple](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/value-tuples) types drastically simplifies type conversions. 
 
