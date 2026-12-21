@@ -525,7 +525,7 @@ A custom MVC `ProblemDetailsFactory` can log too, but only the `IActionResult` c
 The problem solved here is not unique, so how does _DomainResult_ stand out?
 
 - **Simple**. A handful of statuses, one call to convert (`ToActionResult()` or `ToResult()`), and nothing to configure.
-- **The right HTTP response out-of-the-box**. Each status has its own HTTP code, and the unsuccessful ones return _Problem Details_.
+- **The right HTTP response out-of-the-box**. Each status has its own HTTP code, and the unsuccessful ones return _Problem Details_. Many popular result libraries leave this mapping to you.
 - **Clean _Domain Layer_**. Return a `(T, IDomainResult)` tuple or `IDomainResult<T>`, with no dependency on ASP.NET Core.
 - **Both controllers and the minimal API**. The latter gets typed `Results<...>`, so OpenAPI sees the success responses with no `.Produces<T>()`.
 - **Flexible when you need it**. Tune the response of one endpoint, or of the whole app.
@@ -533,9 +533,9 @@ The problem solved here is not unique, so how does _DomainResult_ stand out?
 
 | Library | Good for | Why _DomainResult_ instead |
 |---|---|---|
-| [FluentResults](https://github.com/altmann/FluentResults) | A general container for results and errors in any type of app | Made for Web API. Statuses like `NotFound` map to the right HTTP code at once. The ASP.NET Core extension of _FluentResults_ returns `400` for every failure until you write your own mapping |
-| [CSharpFunctionalExtensions](https://github.com/vkhorikov/CSharpFunctionalExtensions) | Functional style in the domain logic: `Result`, `Maybe`, and chaining | No functional style to adopt. The statuses are predefined, while there the error is a `string` or your own type. The conversion to HTTP responses needs no third-party package |
-| [ErrorOr](https://github.com/error-or/error-or) | A fluent union of a value or a list of typed errors, such as `NotFound` and `Validation` | The conversion to HTTP responses is included, while with _ErrorOr_ you map the error types to HTTP codes yourself |
+| [FluentResults](https://github.com/altmann/FluentResults) | A general container for results and errors in any type of app | **_FluentResults_ has no mapping of errors to HTTP codes.** Its separate ASP.NET Core extension (in preview) returns `400` for every failure, with no _Problem Details_ and no minimal API support. You write the mapping yourself. In _DomainResult_, `NotFound` is `404` at once |
+| [CSharpFunctionalExtensions](https://github.com/vkhorikov/CSharpFunctionalExtensions) | Functional style in the domain logic: `Result`, `Maybe`, and chaining | **_CSharpFunctionalExtensions_ has no mapping to HTTP codes** without a third-party package. Its error is a `string` or your own type, while _DomainResult_ has predefined statuses and no functional style to adopt |
+| [ErrorOr](https://github.com/error-or/error-or) | A fluent union of a value or a list of typed errors, such as `NotFound` and `Validation` | **_ErrorOr_ has no mapping to HTTP codes.** You write and maintain the conversion of each error type to a response in every project. In _DomainResult_ it is one call, for both controllers and the minimal API |
 | [Ardalis.Result](https://github.com/ardalis/Result) | A feature-rich toolkit with chaining and _FluentValidation_ support | Less to learn: fewer statuses, and no conventions to register. Supports `ValueTuple` as a returned type and typed responses in the minimal API |
 | [Hellang.Middleware.ProblemDetails](https://github.com/khellang/Middleware) | Mapping exceptions to _Problem Details_ in one place | An expected outcome, such as "_not found_", is a returned status and not an exception. The method signature shows that it can fail, and nested calls need no exception handlers |
 
