@@ -133,7 +133,7 @@ The above returns:
 A tiny package with no dependency on `Microsoft.AspNetCore.*` namespaces that provides:
 
 - data types for returning from domain operations (wraps up the returned value and adds operation status with error messages if applicable);
-- extension methods to effortlessly form the desired response.
+- static factory methods to form the desired response.
 
 It's built around `IDomainResult` interface that has these properties:
 
@@ -151,7 +151,7 @@ And `IDomainResult<T>` interface that also adds
 T Value { get; }
 ```
 
-It has **60+ static extension methods** to return a successful or unsuccessful result from the domain method with one of the following types:
+It has **60+ static factory methods** to return a successful or unsuccessful result from the domain method with one of the following types:
 
 | Returned type        | Returned type wrapped in `Task` |
 |----------------------|---------------------------------|
@@ -186,7 +186,7 @@ Task<(int val, IDomainResult state)> res = IDomainResult.NotFoundTask<int>();  /
 
 _Notes_:
 
-- The `Task` suffix on the extension methods indicates that the returned type is wrapped in a `Task` (e.g. `SuccessTask()`, `FailedTask()`, `NotFoundTask()`, `UnauthorizedTask()`).
+- The `Task` suffix on the factory methods indicates that the returned type is wrapped in a `Task` (e.g. `SuccessTask()`, `FailedTask()`, `NotFoundTask()`, `UnauthorizedTask()`).
 - The `Failed()` and `NotFound()` methods take as input parameters: `string`, `string[]`. `Failed()` can also take [ValidationResult](https://docs.microsoft.com/en-us/dotnet/api/system.componentmodel.dataannotations.validationresult). Then `Errors` shows the member names in brackets, and a cast to `IValidationErrorsProvider` gives the messages keyed by member name.
 
 ### Type conversion
@@ -504,7 +504,7 @@ The problem solved here is not unique, so how does _DomainResult_ stand out?
 
 Hence, _DomainResult_ provides out-of-the-box:
 
-- Specialised extension methods (like `IDomainResult.NotFound()` that in _FluentResult_ would be indistinctive from other errors)
+- Specialised factory methods (like `IDomainResult.NotFound()` that in _FluentResult_ would be indistinctive from other errors)
 - Supports various ways of conversions to `ActionResult` (returning _Problem Details_ in case of error), functionality that is not available in _FluentResults_ and quite weak in the other NuGets extending _FluentResults_.
 
 ### Why not Hellang's ProblemDetails?
