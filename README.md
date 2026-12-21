@@ -531,14 +531,14 @@ The problem solved here is not unique, so how does _DomainResult_ stand out?
 - **Flexible when you need it**. Tune the response of one endpoint, or of the whole app.
 - **Works both ways**. Converts an `HttpResponseMessage` of a remote API back to a domain result.
 
-| Library | Downloads in 2026 | Good for | Why _DomainResult_ instead |
-|---|---:|---|---|
-| [ErrorOr](https://github.com/error-or/error-or) | 8.8M | A fluent union of a value or a list of typed errors, such as `NotFound` and `Validation` | **_ErrorOr_ has no mapping to HTTP codes.** You write and maintain the conversion of each error type to a response in every project. In _DomainResult_ it is one call, for both controllers and the minimal API |
-| [FluentResults](https://github.com/altmann/FluentResults) | 19.1M | A general container for results and errors in any type of app | **_FluentResults_ has no mapping of errors to HTTP codes.** Its separate ASP.NET Core extension (in preview) returns `400` for every failure, with no _Problem Details_ and no minimal API support. You write the mapping yourself. In _DomainResult_, `NotFound` is `404` at once |
-| [CSharpFunctionalExtensions](https://github.com/vkhorikov/CSharpFunctionalExtensions) | 14.6M | Functional style in the domain logic: `Result`, `Maybe`, and chaining | **_CSharpFunctionalExtensions_ has no mapping to HTTP codes** without a third-party package. Its error is a `string` or your own type, while _DomainResult_ has predefined statuses and no functional style to adopt |
-| [Ardalis.Result](https://github.com/ardalis/Result) ⚠️ **No release since October 2024**, targets up to .NET 8 | 5.8M | A feature-rich toolkit with chaining and _FluentValidation_ support | Less to learn: fewer statuses, and no conventions to register. Supports `ValueTuple` as a returned type and typed responses in the minimal API |
-| [Hellang.Middleware.ProblemDetails](https://github.com/khellang/Middleware) ⚠️ **No release since August 2022**, targets up to .NET 6 | 11.0M | Mapping exceptions to _Problem Details_ in one place | An expected outcome, such as "_not found_", is a returned status and not an exception. The method signature shows that it can fail, and nested calls need no exception handlers |
+| Library | Good for | Why _DomainResult_ instead |
+|---|---|---|
+| [ErrorOr](https://github.com/error-or/error-or)<br>8.8M downloads in 2026 | Fluent union of a value or typed errors | **No mapping to HTTP codes**, you write it yourself |
+| [FluentResults](https://github.com/altmann/FluentResults)<br>19.1M downloads in 2026 | General container for results and errors | **No mapping of errors to HTTP codes**.<br>Its ASP.NET Core extension returns `400` for every failure by default |
+| [CSharpFunctionalExtensions](https://github.com/vkhorikov/CSharpFunctionalExtensions)<br>14.6M downloads in 2026 | Functional style in the domain logic | **No mapping to HTTP codes** without a third-party package.<br>No predefined statuses |
+| [Ardalis.Result](https://github.com/ardalis/Result)<br>5.8M downloads in 2026<br>⚠️ No release since October 2024 | Feature-rich toolkit with chaining and _FluentValidation_ | _DomainResult_ is simpler.<br>Supports `ValueTuple` and typed minimal API responses |
+| [Hellang.Middleware.ProblemDetails](https://github.com/khellang/Middleware)<br>11.0M downloads in 2026<br>⚠️ No release since August 2022 | Mapping exceptions to _Problem Details_ | _DomainResult_ returns a status for an expected failure, with no exceptions to throw and handle |
 
-_Downloads are for the main package up to 21 December 2026, from the weekly totals of [NuGet Trends](https://nugettrends.com)._
+_Downloads: [NuGet Trends](https://nugettrends.com), up to 21 December 2026._
 
 Many men, many minds. Make a conscious choice.
