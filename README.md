@@ -232,8 +232,9 @@ failedResult.ThrowIfNoSuccess<CustomException>();   // CustomException is thrown
 For a result with a value, the method returns the value on success. A custom exception then needs both types:
 
 ```csharp
-int value = IDomainResult.Success(10).ThrowIfNoSuccess();                       // value = 10
-int value = IDomainResult.Success(10).ThrowIfNoSuccess<int, CustomException>(); // value = 10
+(int, IDomainResult) result = IDomainResult.Success(10);
+int value = result.ThrowIfNoSuccess();                       // Returns 10. On failure, throws DomainResultException
+int value = result.ThrowIfNoSuccess<int, CustomException>(); // Returns 10. On failure, throws CustomException
 ```
 
 The method also takes a `Task` or a `ValueTask` of the domain result, and returns a `Task`.
