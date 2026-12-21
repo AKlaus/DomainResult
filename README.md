@@ -533,12 +533,12 @@ The problem solved here is not unique, so how does _DomainResult_ stand out?
 
 | Library | Good for | Why _DomainResult_ instead |
 |---|---|---|
-| [ErrorOr](https://github.com/error-or/error-or)<br>8.8M downloads in 2026 | Fluent union of a value or typed errors | **No mapping to HTTP codes**, you write it yourself |
-| [FluentResults](https://github.com/altmann/FluentResults)<br>19.1M downloads in 2026 | General container for results and errors | **No mapping of errors to HTTP codes**.<br>Its ASP.NET Core extension returns `400` for every failure by default |
-| [CSharpFunctionalExtensions](https://github.com/vkhorikov/CSharpFunctionalExtensions)<br>14.6M downloads in 2026 | Functional style in the domain logic | **No mapping to HTTP codes** without a third-party package.<br>No predefined statuses |
-| [Ardalis.Result](https://github.com/ardalis/Result)<br>5.8M downloads in 2026<br>⚠️ No release since October 2024 | Feature-rich toolkit with chaining and _FluentValidation_ | _DomainResult_ is simpler.<br>Supports `ValueTuple` and typed minimal API responses |
-| [Hellang.Middleware.ProblemDetails](https://github.com/khellang/Middleware)<br>11.0M downloads in 2026<br>⚠️ No release since August 2022 | Mapping exceptions to _Problem Details_ | _DomainResult_ returns a status for an expected failure, with no exceptions to throw and handle |
+| [ErrorOr](https://github.com/error-or/error-or)<br>9M downloads in 2026 | Fluent union of a value or typed errors | **No mapping to HTTP codes**, you write it yourself |
+| [FluentResults](https://github.com/altmann/FluentResults)<br>19M downloads in 2026 | General container for results and errors | **No mapping of errors to HTTP codes**.<br>Its ASP.NET Core extension returns `400` for every failure by default |
+| [CSharpFunctionalExtensions](https://github.com/vkhorikov/CSharpFunctionalExtensions)<br>15M downloads in 2026 | Functional style in the domain logic | **No mapping to HTTP codes** without a third-party package.<br>No predefined statuses |
+| [Ardalis.Result](https://github.com/ardalis/Result)<br>6M downloads in 2026<br>⚠️ No release since 2024 | Feature-rich toolkit with chaining and _FluentValidation_ | _DomainResult_ is simpler.<br>Supports `ValueTuple` and typed minimal API responses |
+| [Hellang.Middleware.ProblemDetails](https://github.com/khellang/Middleware)<br>11M downloads in 2026<br>⚠️ No release since 2022 | Mapping exceptions to _Problem Details_ | _DomainResult_ returns a status for an expected failure, with no exceptions to throw and handle |
 
-_Downloads: [NuGet Trends](https://nugettrends.com), up to 21 December 2026._
+_Downloads: [NuGet Trends](https://nugettrends.com)._
 
 Many men, many minds. Make a conscious choice.
