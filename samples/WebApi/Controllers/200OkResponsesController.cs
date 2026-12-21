@@ -24,6 +24,10 @@ public class SuccessResponsesController : ControllerBase
 		=> _service.GetSuccessWithNumericValueTask().ToActionResult();
 
 	[HttpGet("[action]")]
+	public Task<IActionResult> Get200OkWithNumberValueTask() 
+		=> _service.GetSuccessWithNumericValueValueTask().ToActionResult();
+
+	[HttpGet("[action]")]
 	public IActionResult Get200OkTupleWithNumber()
 	{
 		var (res, error) = _service.GetSuccessWithNumericValueTuple();

@@ -73,6 +73,33 @@ public partial class DomainResult_Throw_Exception_Extensions_Tests
 		);
 		Assert.Equal("Bla. Error Message", exc.Message);
 	}
+	[Fact]
+	public async Task Failed_IDomainResult_ValueTask_Throws_Custom_Exception_On_Check()
+	{
+		var domainResult = ValueTask.FromResult(DomainResult.Failed("Bla"));
+		var exc = await Assert.ThrowsAsync<CustomException>(
+			() => domainResult.ThrowIfNoSuccess<CustomException>("Error Message")
+		);
+		Assert.Equal("Bla. Error Message", exc.Message);
+	}
+	[Fact]
+	public async Task Failed_DomainResultOfT_ValueTask_Throws_Custom_Exception_On_Check()
+	{
+		var domainResult = ValueTask.FromResult(DomainResult.Failed<int>("Bla"));
+		var exc = await Assert.ThrowsAsync<CustomException>(
+			() => domainResult.ThrowIfNoSuccess<int,CustomException>("Error Message")
+		);
+		Assert.Equal("Bla. Error Message", exc.Message);
+	}
+	[Fact]
+	public async Task Failed_IDomainResultOfT_ValueTask_Throws_Custom_Exception_On_Check()
+	{
+		var domainResult = ValueTask.FromResult(IDomainResult.Failed<int>("Bla"));
+		var exc = await Assert.ThrowsAsync<CustomException>(
+			() => domainResult.ThrowIfNoSuccess<int,CustomException>("Error Message")
+		);
+		Assert.Equal("Bla. Error Message", exc.Message);
+	}
 	
 	[Fact]
 	public void Failed_IDomainResult_Throws_Custom_Exception_With_No_Msg_On_Check()

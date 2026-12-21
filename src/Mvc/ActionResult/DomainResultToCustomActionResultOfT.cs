@@ -49,6 +49,23 @@ public static partial class DomainResultExtensions
 	///		Custom conversion of successful and unsuccessful domain results to specified <see cref="ActionResult"/> types
 	/// </summary>
 	/// <typeparam name="V"> The value type returned in a successful response </typeparam>
+	/// <typeparam name="R"> The type derived from <see cref="IDomainResult"/>, e.g. <see cref="DomainResult"/> </typeparam>
+	/// <param name="domainResultTask"> A value task with returned value and details of the operation results (e.g. error messages) </param>
+	/// <param name="valueToActionResultFunc"> The custom function for converting a value to <see cref="ActionResult"/> type. </param>
+	/// <param name="errorAction"> Optional processing in case of an error </param>
+	public static async Task<ActionResult<V>> ToCustomActionResultOfT<V, R>(this ValueTask<(V, R)> domainResultTask,
+																			Func<V, ActionResult<V>> valueToActionResultFunc,
+																			Action<ProblemDetails, R>? errorAction = null)
+																			where R : IDomainResultBase
+	{
+		var domainResult = await domainResultTask;
+		return ToActionResultOfT(domainResult.Item1, domainResult.Item2, errorAction, valueToActionResultFunc);
+	}
+
+	/// <summary>
+	///		Custom conversion of successful and unsuccessful domain results to specified <see cref="ActionResult"/> types
+	/// </summary>
+	/// <typeparam name="V"> The value type returned in a successful response </typeparam>
 	/// <param name="domainResult"> Returned value and details of the operation results (e.g. error messages) </param>
 	/// <param name="valueToActionResultFunc"> The custom function for converting a value to <see cref="ActionResult"/> type. </param>
 	/// <param name="errorAction"> Optional processing in case of an error </param>
@@ -70,5 +87,20 @@ public static partial class DomainResultExtensions
 	{
 		var domainResult = await domainResultTask;
 		return ToActionResultOfT(domainResult.Value, domainResult, errorAction, valueToActionResultFunc); 
+	}
+
+	/// <summary>
+	///		Custom conversion of successful and unsuccessful domain results to specified <see cref="ActionResult"/> types
+	/// </summary>
+	/// <typeparam name="V"> The value type returned in a successful response </typeparam>
+	/// <param name="domainResultTask"> A value task with returned value and details of the operation results (e.g. error messages) </param>
+	/// <param name="valueToActionResultFunc"> The custom function for converting a value to <see cref="ActionResult"/> type. </param>
+	/// <param name="errorAction"> Optional processing in case of an error </param>
+	public static async Task<ActionResult<V>> ToCustomActionResultOfT<V>(this ValueTask<IDomainResult<V>> domainResultTask,
+																		 Func<V, ActionResult<V>> valueToActionResultFunc,
+																		 Action<ProblemDetails, IDomainResult<V>>? errorAction = null)
+	{
+		var domainResult = await domainResultTask;
+		return ToActionResultOfT(domainResult.Value, domainResult, errorAction, valueToActionResultFunc);
 	}
 }

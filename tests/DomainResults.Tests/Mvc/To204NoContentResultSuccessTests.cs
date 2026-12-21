@@ -62,6 +62,32 @@ public class To_204_NoContentResult_Success_Tests
 		res.AssertNoContentResultType();
 	}
 
+	[Fact]
+	public async Task DomainResult_ValueTask_Converted_To_NoContent()
+	{
+		// GIVEN a successful domain result in a ValueTask
+		var domainRes = ValueTask.FromResult(DomainResult.Success());
+
+		// WHEN convert it to ActionResult
+		var actionRes = await domainRes.ToActionResult();
+
+		// THEN the response type is correct
+		Assert.IsType<NoContentResult>(actionRes);
+	}
+
+	[Fact]
+	public async Task DomainResult_ValueTask_Converted_To_NoContent_of_IResult()
+	{
+		// GIVEN a successful domain result in a ValueTask
+		var domainRes = ValueTask.FromResult(DomainResult.Success());
+
+		// WHEN convert it to IResult
+		var res = await domainRes.ToResult();
+
+		// THEN the response type is NoContent
+		res.AssertNoContentResultType();
+	}
+
 	[Theory]
 	[MemberData(nameof(NullValueTestCases))]
 	public void DomainResult_With_Null_Value_Converted_To_NoContent<TValue>(IDomainResult<TValue> domainRes, (TValue, IDomainResult) tupleRes)

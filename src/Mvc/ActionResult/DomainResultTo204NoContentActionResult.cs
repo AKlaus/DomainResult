@@ -31,4 +31,15 @@ public static partial class DomainResultExtensions
 															  Action<ProblemDetails, R>? errorAction = null)
 															  where R : IDomainResult
 		=> ToActionResult<object?, R, NoContentResult>(null, await domainResultTask, errorAction, _ => new NoContentResult());
+
+	/// <summary>
+	///		Returns a task with HTTP code 204 (NoContent) or a 4xx code in case of an error
+	/// </summary>
+	/// <typeparam name="R"> The type derived from <see cref="IDomainResultBase"/>, e.g. <see cref="DomainResult"/> </typeparam>
+	/// <param name="domainResultTask"> A value task with details of the operation results </param>
+	/// <param name="errorAction"> Optional processing in case of an error </param>
+	public static async Task<IActionResult> ToActionResult<R>(this ValueTask<R> domainResultTask,
+															  Action<ProblemDetails, R>? errorAction = null)
+															  where R : IDomainResult
+		=> ToActionResult<object?, R, NoContentResult>(null, await domainResultTask, errorAction, _ => new NoContentResult());
 }

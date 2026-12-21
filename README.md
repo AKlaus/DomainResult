@@ -202,6 +202,9 @@ DomainResult<int> resFromTuple = (default, failedResult);           // from IDom
 
 Task<IDomainResult> failedResultTask = IDomainResult.FailedTask("Ahh!");
 Task<IDomainResult<int>>    resOfInt = failedResultTask.To<int>();  // from Task<IDomainResult> to Task<IDomainResult<T>>
+
+ValueTask<IDomainResult> failedResultValueTask = ValueTask.FromResult(failedResult);
+Task<IDomainResult<int>> resOfIntTask = failedResultValueTask.To<int>(); // from ValueTask<IDomainResult> to Task<IDomainResult<T>>
 ```
 Note that returning [Tuple](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/value-tuples) types drastically simplifies type conversions. 
 
@@ -213,6 +216,8 @@ var failedResult = IDomainResult.Failed("Ahh!");
 failedResult.ThrowIfNoSuccess();                    // DomainResultException is thrown here 
 failedResult.ThrowIfNoSuccess<CustomException>();   // CustomException is thrown here 
 ```
+
+The method also takes a `Task` or a `ValueTask` of the domain result, and returns a `Task`.
 
 ## 'DomainResult' package
 
@@ -252,6 +257,8 @@ For classic Web API controllers, call the following extension methods on a `IDom
 | `IActionResult`   | `Task<IActionResult>`           | `ToActionResult()`<br>`ToCustomActionResult()`       |
 | `ActionResult<T>` | `Task<ActionResult<T>>`         | `ToActionResultOfT()`<br>`ToCustomActionResultOfT()` |
 
+The methods also take a `ValueTask` of the domain result, such as `ValueTask<IDomainResult<T>>`, and return a `Task`.
+
 #### Examples (IActionResult conversion)
 
 ```csharp
@@ -273,6 +280,9 @@ IDomainResult<T>.ToActionResultOfT();
 // As above, but returns `Task<ActionResult<T>>` with no need in 'await'
 Task<IDomainResult<T>>.ToActionResultOfT();
 Task<(T, IDomainResult)>.ToActionResultOfT();
+
+// A `ValueTask` of any shape above returns a `Task` too
+ValueTask<IDomainResult<T>>.ToActionResult();
 ```
 
 ### Conversion to IResult (minimal API)
@@ -290,6 +300,8 @@ On .NET 9, a `Task<Results<...>>` return type also adds a `200` response typed a
 | `Results<Ok<T>, NoContent, ProblemHttpResult>` | `Task<Results<Ok<T>, NoContent, ProblemHttpResult>>` | `ToResult()`       |
 | `Results<TResult, ProblemHttpResult>`          | `Task<Results<TResult, ProblemHttpResult>>`          | `ToCustomResult()` |
 
+The methods also take a `ValueTask` of the domain result, such as `ValueTask<IDomainResult<T>>`, and return a `Task`.
+
 #### Examples (IResult conversion)
 
 ```csharp
@@ -304,6 +316,9 @@ IDomainResult<T>.ToResult();
 // As above, but returns `Task<Results<Ok<T>, NoContent, ProblemHttpResult>>` with no need in 'await'
 Task<IDomainResult<T>>.ToResult();
 Task<(T, IDomainResult)>.ToResult();
+
+// A `ValueTask` of any shape above returns a `Task` too
+ValueTask<IDomainResult<T>>.ToResult();
 ```
 
 ### Conversion from an HTTP response
