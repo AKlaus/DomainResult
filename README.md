@@ -151,7 +151,7 @@ IDomainResult.NotFoundTask<int>();          // Task<(int, IDomainResult)>
 
 - Every factory method has a variant with the `Task` suffix.
 - All factory methods of unsuccessful results take an optional `string` message. `Failed()` and `NotFound()` can also take `IEnumerable<string>`.
-- `Failed()` can also take [ValidationResult](https://learn.microsoft.com/en-us/dotnet/api/system.componentmodel.dataannotations.validationresult) items. Then `Errors` shows the member names in brackets, and a cast to `IValidationErrorsProvider` gives the messages keyed by member name.
+- `Failed()` can also take `IEnumerable<ValidationResult>` (see [ValidationResult](https://learn.microsoft.com/en-us/dotnet/api/system.componentmodel.dataannotations.validationresult)). Then `Errors` shows the member names in brackets, and a cast to `IValidationErrorsProvider` gives the messages keyed by member name.
 
 ### Type conversion
 
