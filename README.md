@@ -344,6 +344,18 @@ ValueTask<IDomainResult<T>>.ToResult();
 
 A service that calls another API can turn the `HttpResponseMessage` back into a domain result with `ToDomainResultAsync()` or `ToDomainResultAsync<T>()`. The HTTP code gives the status, and a Problem Details body gives the errors.
 
+| HTTP code      | `IDomainResult.Status`    |
+|----------------|---------------------------|
+| 2xx            | `Success`                 |
+| 400, 422       | `Failed`                  |
+| 401, 403       | `Unauthorized`            |
+| 404            | `NotFound`                |
+| 409            | `Conflict`                |
+| 413            | `ContentTooLarge`         |
+| Any other code | `CriticalDependencyError` |
+
+The mapping does not read `HttpCodeConvention`. A 2xx body that is not valid JSON for `T` gives `CriticalDependencyError`.
+
 ```csharp
 using var response = await httpClient.GetAsync("invoices/1");
 IDomainResult<InvoiceResponseDto> result = await response.ToDomainResultAsync<InvoiceResponseDto>();
