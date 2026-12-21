@@ -187,7 +187,7 @@ Task<(int val, IDomainResult state)> res = IDomainResult.NotFoundTask<int>();  /
 _Notes_:
 
 - The `Task` suffix on the factory methods indicates that the returned type is wrapped in a `Task` (e.g. `SuccessTask()`, `FailedTask()`, `NotFoundTask()`, `UnauthorizedTask()`).
-- The `Failed()` and `NotFound()` methods take as input parameters: `string`, `string[]`. `Failed()` can also take [ValidationResult](https://docs.microsoft.com/en-us/dotnet/api/system.componentmodel.dataannotations.validationresult). Then `Errors` shows the member names in brackets, and a cast to `IValidationErrorsProvider` gives the messages keyed by member name.
+- All factory methods of unsuccessful results take an optional `string` message. `Failed()` and `NotFound()` can also take `IEnumerable<string>`. `Failed()` can also take [ValidationResult](https://docs.microsoft.com/en-us/dotnet/api/system.componentmodel.dataannotations.validationresult). Then `Errors` shows the member names in brackets, and a cast to `IValidationErrorsProvider` gives the messages keyed by member name.
 
 ### Type conversion
 Type conversion comes in handy for propagating errors from nested method calls, e.g. from `IDomainResult` to `IDomainResult<T>`, or the other way around, etc.
