@@ -75,7 +75,7 @@ The error responses are [ProblemDetails](https://learn.microsoft.com/en-us/dotne
 | Package | Use it in | Targets | Dependency on `Microsoft.AspNetCore.*` |
 |---|---|---|---|
 | [DomainResult.Common](https://www.nuget.org/packages/DomainResult.Common) | _Domain Layer_ projects | `.NET Standard 2.1` | No |
-| [DomainResult](https://www.nuget.org/packages/DomainResult) | The _Web API_ project | `.NET 8`, `.NET 9`, `.NET 10`, `.NET 11` | Yes |
+| [DomainResult](https://www.nuget.org/packages/DomainResult) | The _Web API_ project | `.NET 8-11` | Yes |
 
 `DomainResult` includes `DomainResult.Common`. If the _Domain Layer_ is inside the _Web API_ project, `DomainResult` is enough. For .NET v3 – v7 support, see older versions.
 
