@@ -279,7 +279,7 @@ A service that calls another API can turn the `HttpResponseMessage` back into a 
 | 413            | `ContentTooLarge`         |
 | Any other code | `CriticalDependencyError` |
 
-The mapping does not read `HttpCodeConvention`. A 2xx body that is not valid JSON for `T` gives `CriticalDependencyError`.
+The mapping does not read `HttpCodeConvention`. A 2xx response without a body, such as `204`, gives `Success` with the default value of `T`. Any other 2xx body that is not valid JSON for `T` gives `CriticalDependencyError`.
 
 ```csharp
 using var response = await httpClient.GetAsync("invoices/1");
