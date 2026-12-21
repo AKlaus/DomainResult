@@ -114,14 +114,16 @@ public class To_4xx_Result_With_Custom_ErrorAction_Tests
 	}
 	public static readonly TheoryData<string, Func<Task<IResult>>> IResultShapeCases = new()
 		{
-			{ "Task<IDomainResult<T>>",		async () => (await DomainResult.FailedTask<int>("Error").ToResult((problemDetails, _) => SetCustomProperties(problemDetails))).Result },
-			{ "(T, IDomainResult)",			() => Task.FromResult((10, DomainResult.Failed("Error")).ToResult((problemDetails, _) => SetCustomProperties(problemDetails)).Result) },
-			{ "Task<(T, IDomainResult)>",	async () => (await Task.FromResult((10, DomainResult.Failed("Error"))).ToResult((problemDetails, _) => SetCustomProperties(problemDetails))).Result },
-			{ "IDomainResult",				() => Task.FromResult(DomainResult.Failed("Error").ToResult((problemDetails, _) => SetCustomProperties(problemDetails)).Result) },
-			{ "Task<IDomainResult>",		async () => (await DomainResult.FailedTask("Error").ToResult((problemDetails, _) => SetCustomProperties(problemDetails))).Result },
-			{ "ValueTask<IDomainResult<T>>",	async () => (await ValueTask.FromResult(DomainResult.Failed<int>("Error")).ToResult((problemDetails, _) => SetCustomProperties(problemDetails))).Result },
-			{ "ValueTask<(T, IDomainResult)>",	async () => (await ValueTask.FromResult((10, DomainResult.Failed("Error"))).ToResult((problemDetails, _) => SetCustomProperties(problemDetails))).Result },
-			{ "ValueTask<IDomainResult>",		async () => (await ValueTask.FromResult(DomainResult.Failed("Error")).ToResult((problemDetails, _) => SetCustomProperties(problemDetails))).Result },
+			{ "Task<IDomainResult<T>>",					async () => (await DomainResult.FailedTask<int>("Error").ToResult((problemDetails, _) => SetCustomProperties(problemDetails))).Result },
+			{ "(T, IDomainResult)",						() => Task.FromResult((10, DomainResult.Failed("Error")).ToResult((problemDetails, _) => SetCustomProperties(problemDetails)).Result) },
+			{ "Task<(T, IDomainResult)>",				async () => (await Task.FromResult((10, DomainResult.Failed("Error"))).ToResult((problemDetails, _) => SetCustomProperties(problemDetails))).Result },
+			{ "IDomainResult",							() => Task.FromResult(DomainResult.Failed("Error").ToResult((problemDetails, _) => SetCustomProperties(problemDetails)).Result) },
+			{ "Task<IDomainResult>",					async () => (await DomainResult.FailedTask("Error").ToResult((problemDetails, _) => SetCustomProperties(problemDetails))).Result },
+			{ "ValueTask<IDomainResult<T>>",			async () => (await ValueTask.FromResult(DomainResult.Failed<int>("Error")).ToResult((problemDetails, _) => SetCustomProperties(problemDetails))).Result },
+			{ "ValueTask<(T, IDomainResult)>",			async () => (await ValueTask.FromResult((10, DomainResult.Failed("Error"))).ToResult((problemDetails, _) => SetCustomProperties(problemDetails))).Result },
+			{ "ValueTask<IDomainResult>",				async () => (await ValueTask.FromResult(DomainResult.Failed("Error")).ToResult((problemDetails, _) => SetCustomProperties(problemDetails))).Result },
+			{ "ValueTask<IDomainResult<T>> custom",		async () => (await ValueTask.FromResult(DomainResult.Failed<int>("Error")).ToCustomResult(val => TypedResults.Ok(val), (problemDetails, _) => SetCustomProperties(problemDetails))).Result },
+			{ "ValueTask<(T, IDomainResult)> custom",	async () => (await ValueTask.FromResult((10, DomainResult.Failed("Error"))).ToCustomResult(val => TypedResults.Ok(val), (problemDetails, _) => SetCustomProperties(problemDetails))).Result },
 		};
 
 	[Theory]
@@ -139,14 +141,20 @@ public class To_4xx_Result_With_Custom_ErrorAction_Tests
 	}
 	public static readonly TheoryData<string, Func<Task<IActionResult>>> ActionResultShapeCases = new()
 		{
-			{ "Task<IDomainResult<T>>",		() => DomainResult.FailedTask<int>("Error").ToActionResult((problemDetails, _) => SetCustomProperties(problemDetails)) },
-			{ "(T, IDomainResult)",			() => Task.FromResult((10, DomainResult.Failed("Error")).ToActionResult((problemDetails, _) => SetCustomProperties(problemDetails))) },
-			{ "Task<(T, IDomainResult)>",	() => Task.FromResult((10, DomainResult.Failed("Error"))).ToActionResult((problemDetails, _) => SetCustomProperties(problemDetails)) },
-			{ "IDomainResult",				() => Task.FromResult(DomainResult.Failed("Error").ToActionResult((problemDetails, _) => SetCustomProperties(problemDetails))) },
-			{ "Task<IDomainResult>",		() => DomainResult.FailedTask("Error").ToActionResult((problemDetails, _) => SetCustomProperties(problemDetails)) },
-			{ "ValueTask<IDomainResult<T>>",	() => ValueTask.FromResult(DomainResult.Failed<int>("Error")).ToActionResult((problemDetails, _) => SetCustomProperties(problemDetails)) },
-			{ "ValueTask<(T, IDomainResult)>",	() => ValueTask.FromResult((10, DomainResult.Failed("Error"))).ToActionResult((problemDetails, _) => SetCustomProperties(problemDetails)) },
-			{ "ValueTask<IDomainResult>",		() => ValueTask.FromResult(DomainResult.Failed("Error")).ToActionResult((problemDetails, _) => SetCustomProperties(problemDetails)) },
+			{ "Task<IDomainResult<T>>",						() => DomainResult.FailedTask<int>("Error").ToActionResult((problemDetails, _) => SetCustomProperties(problemDetails)) },
+			{ "(T, IDomainResult)",							() => Task.FromResult((10, DomainResult.Failed("Error")).ToActionResult((problemDetails, _) => SetCustomProperties(problemDetails))) },
+			{ "Task<(T, IDomainResult)>",					() => Task.FromResult((10, DomainResult.Failed("Error"))).ToActionResult((problemDetails, _) => SetCustomProperties(problemDetails)) },
+			{ "IDomainResult",								() => Task.FromResult(DomainResult.Failed("Error").ToActionResult((problemDetails, _) => SetCustomProperties(problemDetails))) },
+			{ "Task<IDomainResult>",						() => DomainResult.FailedTask("Error").ToActionResult((problemDetails, _) => SetCustomProperties(problemDetails)) },
+			{ "ValueTask<IDomainResult<T>>",				() => ValueTask.FromResult(DomainResult.Failed<int>("Error")).ToActionResult((problemDetails, _) => SetCustomProperties(problemDetails)) },
+			{ "ValueTask<(T, IDomainResult)>",				() => ValueTask.FromResult((10, DomainResult.Failed("Error"))).ToActionResult((problemDetails, _) => SetCustomProperties(problemDetails)) },
+			{ "ValueTask<IDomainResult>",					() => ValueTask.FromResult(DomainResult.Failed("Error")).ToActionResult((problemDetails, _) => SetCustomProperties(problemDetails)) },
+			{ "ValueTask<IDomainResult<T>> custom",			() => ValueTask.FromResult(DomainResult.Failed<int>("Error")).ToCustomActionResult(val => new OkObjectResult(val), (problemDetails, _) => SetCustomProperties(problemDetails)) },
+			{ "ValueTask<(T, IDomainResult)> custom",		() => ValueTask.FromResult((10, DomainResult.Failed("Error"))).ToCustomActionResult(val => new OkObjectResult(val), (problemDetails, _) => SetCustomProperties(problemDetails)) },
+			{ "ValueTask<IDomainResult<T>> of T",			async () => (await ValueTask.FromResult(DomainResult.Failed<int>("Error")).ToActionResultOfT((problemDetails, _) => SetCustomProperties(problemDetails))).Result! },
+			{ "ValueTask<(T, IDomainResult)> of T",			async () => (await ValueTask.FromResult((10, DomainResult.Failed("Error"))).ToActionResultOfT((problemDetails, _) => SetCustomProperties(problemDetails))).Result! },
+			{ "ValueTask<IDomainResult<T>> custom of T",	async () => (await ValueTask.FromResult(DomainResult.Failed<int>("Error")).ToCustomActionResultOfT(val => new OkObjectResult(val), (problemDetails, _) => SetCustomProperties(problemDetails))).Result! },
+			{ "ValueTask<(T, IDomainResult)> custom of T",	async () => (await ValueTask.FromResult((10, DomainResult.Failed("Error"))).ToCustomActionResultOfT(val => new OkObjectResult(val), (problemDetails, _) => SetCustomProperties(problemDetails))).Result! },
 		};
 
 	#endregion
