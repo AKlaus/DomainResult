@@ -155,6 +155,8 @@ bool TryGetValue(out T value);
 var (value, state) = result;
 ```
 
+Check the status before you use the value. On failure, the value is the default of its type (`null` for a class). A successful result can also hold `null`, and then `TryGetValue()` returns `true`.
+
 It has **60+ static factory methods** to return a successful or unsuccessful result from the domain method with one of the following types:
 
 | Returned type        | Returned type wrapped in `Task` |
@@ -356,6 +358,8 @@ A service that calls another API can turn the `HttpResponseMessage` back into a 
 | Any other code | `CriticalDependencyError` |
 
 The mapping does not read `HttpCodeConvention`. An empty 2xx body gives `Success` with the default value of `T`, and invalid JSON for `T` gives `CriticalDependencyError`.
+
+`ToDomainResultAsync()` converts a received response only. Network errors and timeouts still throw an exception.
 
 ```csharp
 using var response = await httpClient.GetAsync("invoices/1");
