@@ -1,6 +1,6 @@
 # DomainResult
 
-**NuGet for decoupling domain operation results from IActionResult and IResult types of ASP.NET Web API (the Result Pattern implementation for ASP.NET).**
+**The Result Pattern for ASP.NET Web API: return a domain result from the _Domain Layer_, and convert it to `IActionResult` or `IResult` in the API.**
 
 ![CI](https://github.com/AKlaus/DomainResult/workflows/CI/badge.svg)
 [![Test Coverage](https://coveralls.io/repos/github/AKlaus/DomainResult/badge.svg?branch=master)](https://coveralls.io/github/AKlaus/DomainResult?branch=master)
@@ -8,134 +8,110 @@
 [![DomainResult.Common NuGet version](https://img.shields.io/nuget/v/DomainResult.Common.svg?style=flat&label=nuget%3A%20DomainResult.Common)](https://www.nuget.org/packages/DomainResult.Common)
 [![Downloads](https://img.shields.io/nuget/dt/DomainResult.Common.svg?style=flat)](https://www.nuget.org/packages/DomainResult.Common)
 
-
-Two tiny NuGet packages for applying the _Result Pattern_ to [ASP.NET Web API](https://dotnet.microsoft.com/apps/aspnet/apis) apps, helping with separation of the services in the _Domain Layer_ (aka _Business Layer_) from the _Application Layer_:
-
-- eliminating dependency on _Microsoft.AspNetCore.*_ ([IActionResult](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.iactionresult) and [IResult](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.http.iresult) in particular) in the _Domain Layer_ (usually a separate project);
-- mapping various responses from the _Domain Layer_ to appropriate [ActionResult](https://docs.microsoft.com/en-us/aspnet/core/web-api/action-return-types) in classic Web API controllers or [IResult](https://devblogs.microsoft.com/dotnet/asp-net-core-updates-in-net-6-preview-7/#added-iresult-implementations-for-producing-common-http-responses) in the [minimal API](https://docs.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis).
-
 ### Content:
 
 - [Basic use-case](#basic-use-case)
-- [Quick start](#quick-start)
-- ['DomainResult.Common' package. Returning result from Domain Layer method](#domainresultcommon-package-returning-result-from-domain-layer-method)
-  - [Examples (Domain layer)](#examples-domain-layer)
+- [Two packages](#two-packages)
+- [Statuses and HTTP codes](#statuses-and-http-codes)
+- ['DomainResult.Common' package](#domainresultcommon-package)
+  - [Result types](#result-types)
+  - [Creating a result](#creating-a-result)
   - [Type conversion](#type-conversion)
   - [Throwing exceptions on failures](#throwing-exceptions-on-failures)
 - ['DomainResult' package](#domainresult-package)
   - [Conversion to IActionResult](#conversion-to-iactionresult)
   - [Conversion to IResult (minimal API)](#conversion-to-iresult-minimal-api)
-  - [Conversion from an HTTP response](#conversion-from-an-http-response)
-- [Custom Problem Details output](#custom-problem-details-output)
   - [Custom response for 2xx HTTP codes](#custom-response-for-2xx-http-codes)
-    - [Example (custom response for IActionResult)](#example-custom-response-for-iactionresult)
-    - [Example (custom response for IResult)](#example-custom-response-for-iresult)
+  - [Conversion from an HTTP response](#conversion-from-an-http-response)
+- [Error responses](#error-responses)
+  - [Default response](#default-response)
   - [Custom error handling](#custom-error-handling)
   - [App-wide customisation](#app-wide-customisation)
+  - [Logging error responses](#logging-error-responses)
 - [Alternative solutions](#alternative-solutions)
-  - [Why not FluentResults?](#why-not-fluentresults)
-  - [Why not Hellang's ProblemDetails?](#why-not-hellangs-problemdetails)
-  - [Why not Ardalis.Result?](#why-not-ardalisresult)
 
 ## Basic use-case
 
-For a _Domain Layer_ method like this:
+A _Domain Layer_ method returns a value along with the status of the operation, and knows nothing about HTTP:
 
 ```csharp
 public async Task<(InvoiceResponseDto, IDomainResult)> GetInvoice(int invoiceId)
 {
     if (invoiceId < 0)
-        // Returns a validation error
         return IDomainResult.Failed<InvoiceResponseDto>("Try harder");
 
     var invoice = await DataContext.Invoices.FindAsync(invoiceId);
 
     if (invoice == null)
-        // Returns a Not Found response
         return IDomainResult.NotFound<InvoiceResponseDto>();
 
-    // Returns the invoice
     return IDomainResult.Success(invoice);
 }
 ```
 
-or if you're against [ValueTuple](https://docs.microsoft.com/en-us/dotnet/api/system.valuetuple) or static methods on interfaces ([added in C# 8](https://docs.microsoft.com/en-us/dotnet/csharp/tutorials/default-interface-methods-versions#provide-parameterization)), then a more traditional method signature:
+A _Web API_ controller converts it in one call:
 
 ```csharp
-public async Task<IDomainResult<InvoiceResponseDto>> GetInvoice(int invoiceId)
-{
-    if (invoiceId < 0)
-        // Returns a validation error
-        return DomainResult.Failed<InvoiceResponseDto>("Try harder");
-
-    var invoice = await DataContext.Invoices.FindAsync(invoiceId);
-
-    if (invoice == null)
-        // Returns a Not Found response
-        return DomainResult.NotFound<InvoiceResponseDto>();
-
-    // Returns the invoice
-    return DomainResult.Success(invoice);
-}
-```
-
-The _Web API_ controller method would look like:
-
-```csharp
-[ProducesResponseType(typeof(InvoiceResponseDto), StatusCodes.Status200OK)]
-[ProducesResponseType(StatusCodes.Status400BadRequest)]
-[ProducesResponseType(StatusCodes.Status404NotFound)]
 public Task<IActionResult> GetInvoice(int invoiceId)
-{
-    return _service.GetInvoice(invoiceId).ToActionResult();
-}
+    => _service.GetInvoice(invoiceId).ToActionResult();
 ```
 
-or use [ActionResult&lt;T&gt;](https://docs.microsoft.com/en-us/aspnet/core/web-api/action-return-types#actionresultt-type) (see [comparison with IActionResult](https://stackoverflow.com/a/54371053/968003))
+So does a _minimal API_ endpoint:
 
 ```csharp
-[ProducesResponseType(StatusCodes.Status200OK)]
-[ProducesResponseType(StatusCodes.Status400BadRequest)]
-[ProducesResponseType(StatusCodes.Status404NotFound)]
-public Task<ActionResult<InvoiceResponseDto>> GetInvoice(int invoiceId)
-{
-    return _service.GetInvoice(invoiceId).ToActionResultOfT();
-}
+app.MapGet("Invoice", (int invoiceId) => _service.GetInvoice(invoiceId).ToResult());
 ```
 
-or for the _Minimal APIs_ convert to [IResult](https://devblogs.microsoft.com/dotnet/asp-net-core-updates-in-net-6-preview-7/#added-iresult-implementations-for-producing-common-http-responses):
+The client receives:
 
-```csharp
-app.MapGet("Invoice", (int invoiceId) => _service.GetInvoice(invoiceId).ToResult())
-   .ProducesProblem(StatusCodes.Status400BadRequest)
-   .ProducesProblem(StatusCodes.Status404NotFound);
-```
+- `200 OK` with the `InvoiceResponseDto` on success;
+- `400 Bad Request` with the message "_Try harder_" when the invoice ID < 0;
+- `404 Not Found` when there is no such invoice.
 
-`ToResult()` returns `Task<Results<Ok<InvoiceResponseDto>, NoContent, ProblemHttpResult>>`, so OpenAPI gets the `200 OK` response with its type from the return type.
+The error responses are [ProblemDetails](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.problemdetails) (as per [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)). See `samples` in the repo for more.
 
-The above returns:
+## Two packages
 
-- HTTP code `200 OK` along with an instance of `InvoiceResponseDto` on successful executions.
-- Non-2xx codes wrapped in [ProblemDetails](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.problemdetails) (as per [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)):
-  - HTTP code `400 Bad Request` with a message "_Try harder_" when the invoice ID < 0 (the HTTP code can be configured to `422 Unprocessable Entity`).
-  - HTTP code `404 Not Found` for incorrect invoice IDs.
+| Package | Use it in | Targets | Dependency on `Microsoft.AspNetCore.*` |
+|---|---|---|---|
+| [DomainResult.Common](https://www.nuget.org/packages/DomainResult.Common) | _Domain Layer_ projects | `.NET Standard 2.1` | No |
+| [DomainResult](https://www.nuget.org/packages/DomainResult) | The _Web API_ project | `.NET 8`, `.NET 9`, `.NET 10`, `.NET 11` | Yes |
 
-## Quick start
+`DomainResult` includes `DomainResult.Common`. If the _Domain Layer_ is inside the _Web API_ project, `DomainResult` is enough. For .NET v3 – v7 support, see older versions.
 
-- Install [DomainResult](https://www.nuget.org/packages/DomainResult) NuGet package for the _Web API_ project.
-- Install [DomainResult.Common](https://www.nuget.org/packages/DomainResult.Common) NuGet package for the _Domain Layer_ (aka _Business Layer_) projects. If the _Domain Layer_ is inside the _Web API_ project, then skip this step.
-- Follow the documentation below, `samples` in the repo and common sense.
+## Statuses and HTTP codes
 
-`DomainResult` targets `.NET 8`, `.NET 9`, `.NET 10` and `.NET 11` (for .NET v3 – v7 support see older versions of the library). `DomainResult.Common` targets `.NET Standard 2.1`.
+Everything is built around `IDomainResult.Status`. Each status has a factory method of the same name, and a default HTTP code:
 
-## 'DomainResult.Common' package. Returning result from Domain Layer method
+| `IDomainResult.Status`    | Returned `IActionResult`/`IResult` type with default HTTP code                                                                                                                                                                                                 |
+|---------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Success`                 | If no value or a `null` value is returned then `204 NoContent` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/204)), otherwise - `200 OK` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/200)), a default value (e.g. `0` or `false`) included. Supports custom codes (e.g. `201 Created`) |
+| `NotFound`                | HTTP code `404 NotFound` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404))                                                                                                                                                                |
+| `Failed`                  | HTTP code `400` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/400)) or can be configured to `422` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/422)) or any other code                                                  |
+| `Unauthorized`            | HTTP code `403 Forbidden` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/403))                                                                                                                                                               |
+| `Conflict`                | HTTP code `409 Conflict` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/409))                                                                                                                                                                |
+| `ContentTooLarge`         | HTTP code `413 Content Too Large` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/413))                                                                                                                                                       |
+| `CriticalDependencyError` | HTTP code `503 Service Unavailable` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503))                                                                                                                                                     |
 
-A tiny package with no dependency on `Microsoft.AspNetCore.*` namespaces that provides:
+The codes of the unsuccessful statuses [can be changed](#custom-error-handling).
 
-- data types for returning from domain operations (wraps up the returned value and adds operation status with error messages if applicable);
-- static factory methods to form the desired response.
+## 'DomainResult.Common' package
 
-It's built around `IDomainResult` interface that has these properties:
+Data types for returning from domain operations, and static factory methods to create them.
+
+### Result types
+
+A domain method returns one of these types, or a `Task` of it:
+
+| Returned type        | Returned type wrapped in `Task` | Create it with          |
+|----------------------|---------------------------------|-------------------------|
+| `IDomainResult`      | `Task<IDomainResult>`           | `IDomainResult.Failed()` |
+| `(T, IDomainResult)` | `Task<(T, IDomainResult)>`      | `IDomainResult.Failed<T>()` |
+| `IDomainResult<T>`   | `Task<IDomainResult<T>>`        | `DomainResult.Failed<T>()` |
+
+The last column applies to all the statuses. Note the difference between `IDomainResult` and `DomainResult` in it.
+
+`IDomainResult` and `IDomainResult<T>` have these properties:
 
 ```csharp
 IReadOnlyCollection<string> Errors { get; } // Collection of error messages if any
@@ -144,63 +120,42 @@ bool IsSuccess { get; }                     // Flag, whether the current status 
 DomainOperationStatus Status { get; }       // Current status of the domain operation: Success, Failed, NotFound, Unauthorized, etc.
 ```
 
-And `IDomainResult<T>` interface that also adds
+`IDomainResult<T>` also gives access to the value:
 
 ```csharp
-// Value returned by the domain operation
-T Value { get; }
-// Returns `true` and the value if the status is successful
-bool TryGetValue(out T value);
-// Splits the result into the value and the status: var (value, state) = result;
-void Deconstruct(out T value, out IDomainResult details);
+T Value { get; }                            // Value returned by the domain operation
+bool TryGetValue(out T value);              // Returns `true` and the value if the status is successful
+var (value, state) = result;                // Splits the result into the value and the status
 ```
 
-It has **60+ static factory methods** to return a successful or unsuccessful result from the domain method with one of the following types:
-
-| Returned type        | Returned type wrapped in `Task` |
-|----------------------|---------------------------------|
-| `IDomainResult`      | `Task<IDomainResult>`           |
-| `IDomainResult<T>`   | `Task<IDomainResult<T>>`        |
-| `(T, IDomainResult)` | `Task<(T, IDomainResult)>`      |
-
-### Examples (Domain layer):
+### Creating a result
 
 ```csharp
 // Successful result with no value
-IDomainResult res = IDomainResult.Success();        // res.Status is 'Success'
+IDomainResult.Success();
 // Successful result with an int
-(value, state) = IDomainResult.Success(10);         // value = 10; state.Status is 'Success'
-// The same but wrapped in a task
-var res = IDomainResult.SuccessTask(10);            // res is Task<(int, IDomainResult)>
-// Implicit conversion
-DomainResult<int> res = 10;                         // res.Value = 10; res.Status is 'Success'
+IDomainResult.Success(10);                  // (int, IDomainResult)
+DomainResult.Success(10);                   // IDomainResult<int>
+DomainResult<int> res = 10;                 // Implicit conversion from a value
 
-// Error message
-IDomainResult res = IDomainResult.Failed("Ahh!");   // res.Status is 'Failed' and res.Errors = new []{ "Ahh!" }
+// Error with a message, and with several messages
+IDomainResult.Failed("Ahh!");
+IDomainResult.Failed(new[] { "Ahh!", "Ohh!" });
 // Error when expected an int
-(value, state) = IDomainResult.Failed<int>("Ahh!"); // value = 0, state.Status is 'Failed' and state.Errors = new []{ "Ahh!" }
+IDomainResult.Failed<int>("Ahh!");          // The value is 0
 
-// 'Not Found' acts like the errors
-(value, state) = IDomainResult.NotFound<int>();     // value = 0, state.Status is 'NotFound'
-Task<(int val, IDomainResult state)> res = IDomainResult.NotFoundTask<int>();  // value = 0, state.Status is 'NotFound'
-
-// 'Unauthorized' response
-(value, state) = IDomainResult.Unauthorized<int>(); // value = 0, state.Status is 'Unauthorized'
-
-// The other statuses follow the same pattern
-IDomainResult res = IDomainResult.Conflict("Ahh!");                // res.Status is 'Conflict'
-IDomainResult res = IDomainResult.ContentTooLarge("Ahh!");         // res.Status is 'ContentTooLarge'
-IDomainResult res = IDomainResult.CriticalDependencyError("Ahh!"); // res.Status is 'CriticalDependencyError'
+// The same, but wrapped in a task
+IDomainResult.SuccessTask(10);              // Task<(int, IDomainResult)>
+IDomainResult.NotFoundTask<int>();          // Task<(int, IDomainResult)>
 ```
 
-_Notes_:
-
-- The class of the factory method sets the returned type. `IDomainResult.Failed<T>()` returns `(T, IDomainResult)`, and `DomainResult.Failed<T>()` returns `IDomainResult<T>`. The same applies to the other statuses.
-- The `Task` suffix on the factory methods indicates that the returned type is wrapped in a `Task` (e.g. `SuccessTask()`, `FailedTask()`, `NotFoundTask()`, `UnauthorizedTask()`).
-- All factory methods of unsuccessful results take an optional `string` message. `Failed()` and `NotFound()` can also take `IEnumerable<string>`. `Failed()` can also take [ValidationResult](https://docs.microsoft.com/en-us/dotnet/api/system.componentmodel.dataannotations.validationresult). Then `Errors` shows the member names in brackets, and a cast to `IValidationErrorsProvider` gives the messages keyed by member name.
+- Every factory method has a variant with the `Task` suffix.
+- All factory methods of unsuccessful results take an optional `string` message. `Failed()` and `NotFound()` can also take `IEnumerable<string>`.
+- `Failed()` can also take [ValidationResult](https://learn.microsoft.com/en-us/dotnet/api/system.componentmodel.dataannotations.validationresult) items. Then `Errors` shows the member names in brackets, and a cast to `IValidationErrorsProvider` gives the messages keyed by member name.
 
 ### Type conversion
-Type conversion comes in handy for propagating errors from nested method calls, e.g. from `IDomainResult` to `IDomainResult<T>`, or the other way around, etc.
+
+Type conversion comes in handy for propagating errors from nested method calls:
 
 ```csharp
 IDomainResult failedResult = IDomainResult.Failed("Ahh!");
@@ -211,16 +166,17 @@ IDomainResult<long> resOfLong = resOfInt.To<long>();                // from IDom
 DomainResult<int> resFromTuple = (default, failedResult);           // from IDomainResult to DomainResult<T>
 
 Task<IDomainResult> failedResultTask = IDomainResult.FailedTask("Ahh!");
-Task<IDomainResult<int>>    resOfInt = failedResultTask.To<int>();  // from Task<IDomainResult> to Task<IDomainResult<T>>
+Task<IDomainResult<int>> resOfIntTask = failedResultTask.To<int>();      // from Task<IDomainResult> to Task<IDomainResult<T>>
 
 ValueTask<IDomainResult> failedResultValueTask = ValueTask.FromResult(failedResult);
-Task<IDomainResult<int>> resOfIntTask = failedResultValueTask.To<int>(); // from ValueTask<IDomainResult> to Task<IDomainResult<T>>
+Task<IDomainResult<int>> resFromValueTask = failedResultValueTask.To<int>(); // from ValueTask<IDomainResult> to Task<IDomainResult<T>>
 
 Task<IDomainResult<long>> resOfLongTask = resOfIntTask.To<int, long>();  // from Task<IDomainResult<T>> to Task<IDomainResult<V>>, needs both types
 ```
-Note that returning [Tuple](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/value-tuples) types drastically simplifies type conversions. 
+Note that returning [Tuple](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/value-tuples) types drastically simplifies type conversions.
 
 ### Throwing exceptions on failures
+
 In some cases, throwing an exception on failed statuses is the desired behaviour. Use `ThrowIfNoSuccess()` extension method to interrupt the flow with `DomainResultException` exception if the `IDomainResult.IsSuccess == false`:
 
 ```csharp
@@ -240,105 +196,73 @@ The method also takes a `Task` or a `ValueTask` of the domain result, and return
 
 ## 'DomainResult' package
 
-**Converts a `IDomainResult`-based object to various `IActionResult` and `IResult`-based types providing 20+ static extension methods, and an `HttpResponseMessage` back to a `IDomainResult`.**
+Extension methods that convert a domain result to an HTTP response, and an HTTP response back to a domain result.
 
-The mapping rules are built around `IDomainResult.Status`:
-
-| `IDomainResult.Status`    | Returned `IActionResult`/`IResult` type with default HTTP code                                                                                                                                                                                                 |
-|---------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `Success`                 | If no value or a `null` value is returned then `204 NoContent` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/204)), otherwise - `200 OK` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/200)), a default value (e.g. `0` or `false`) included. Supports custom codes (e.g. `201 Created`) |
-| `NotFound`                | HTTP code `404 NotFound` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404))                                                                                                                                                                |
-| `Failed`                  | HTTP code `400` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/400)) or can be configured to `422` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/422)) or any other code                                                  |
-| `Unauthorized`            | HTTP code `403 Forbidden` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/403))                                                                                                                                                               |
-| `Conflict`                | HTTP code `409 Conflict` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/409))                                                                                                                                                                |
-| `ContentTooLarge`         | HTTP code `413 Content Too Large` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/413))                                                                                                                                                       |
-| `CriticalDependencyError` | HTTP code `503 Service Unavailable` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503))                                                                                                                                                     |
-
-A failed result from `ValidationResult` items keeps the HTTP code of `Failed`, but returns `ValidationProblemDetails` (`HttpValidationProblemDetails` for `IResult`), as ASP.NET Core model validation does. Other results put their messages in `detail`. Without `type` and `traceId`, the two bodies are:
-
-```jsonc
-// IDomainResult.Failed("Ahh!")
-{ "title": "Bad Request", "status": 400, "detail": "Ahh!" }
-// IDomainResult.Failed(new[] { new ValidationResult("Ahh!", new[] { "Name" }) })
-{ "title": "Bad Request", "status": 400, "errors": { "Name": [ "Ahh!" ] } }
-```
-
-A message without a member name goes under the key `""`. In OpenAPI, declare the validation response with `.ProducesValidationProblem()` on a minimal-API endpoint, or `[ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]` on a controller action.
-
-Note: `DomainResult` package has dependency on `Microsoft.AspNetCore.*` namespace and `DomainResult.Common` package.
+They take any of the [result types](#result-types), or a `Task` or a `ValueTask` of it. For a task they return a `Task`, so there is no need in `await`. The `ToCustom...()` and `...OfT()` methods need a result with a value.
 
 ### Conversion to IActionResult
 
-For classic Web API controllers, call the following extension methods on a `IDomainResult` value:
+For classic Web API controllers:
 
-| Returned type     | Returned type wrapped in `Task` | Extension methods                                    |
-|-------------------|---------------------------------|------------------------------------------------------|
-| `IActionResult`   | `Task<IActionResult>`           | `ToActionResult()`, `ToCustomActionResult()`         |
-| `ActionResult<T>` | `Task<ActionResult<T>>`         | `ToActionResultOfT()`, `ToCustomActionResultOfT()`   |
+| Extension method             | Returned type     | Response on success            |
+|------------------------------|-------------------|--------------------------------|
+| `ToActionResult()`           | `IActionResult`   | `200 OK` or `204 NoContent`    |
+| `ToActionResultOfT()`        | `ActionResult<T>` | `200 OK` or `204 NoContent`    |
+| `ToCustomActionResult()`     | `IActionResult`   | [Custom](#custom-response-for-2xx-http-codes) |
+| `ToCustomActionResultOfT()`  | `ActionResult<T>` | [Custom](#custom-response-for-2xx-http-codes) |
 
-The methods also take a `ValueTask` of the domain result, such as `ValueTask<IDomainResult<T>>`, and return a `Task`.
-
-#### Examples (IActionResult conversion)
+With `ActionResult<T>`, OpenAPI gets the type of the value from the return type (see [comparison with IActionResult](https://stackoverflow.com/a/54371053/968003)):
 
 ```csharp
-// Returns `IActionResult` with HTTP code `204 NoContent` on success
-IDomainResult.ToActionResult();
-// The same as above, but returns `Task<IActionResult>` with no need in 'await'
-Task<IDomainResult>.ToActionResult();
-
-// Returns `IActionResult` with HTTP code `200 Ok` along with the value
-IDomainResult<T>.ToActionResult();
-(T, IDomainResult).ToActionResult();
-// As above, but returns `Task<IActionResult>` with no need in 'await'
-Task<IDomainResult<T>>.ToActionResult();
-Task<(T, IDomainResult)>.ToActionResult();
-
-// Returns `ActionResult<T>` with HTTP code `200 Ok` along with the value
-IDomainResult<T>.ToActionResultOfT();
-(T, IDomainResult).ToActionResultOfT();
-// As above, but returns `Task<ActionResult<T>>` with no need in 'await'
-Task<IDomainResult<T>>.ToActionResultOfT();
-Task<(T, IDomainResult)>.ToActionResultOfT();
-
-// A `ValueTask` of any shape above returns a `Task` too
-ValueTask<IDomainResult<T>>.ToActionResult();
+[ProducesResponseType(StatusCodes.Status200OK)]
+[ProducesResponseType(StatusCodes.Status400BadRequest)]
+[ProducesResponseType(StatusCodes.Status404NotFound)]
+public Task<ActionResult<InvoiceResponseDto>> GetInvoice(int invoiceId)
+    => _service.GetInvoice(invoiceId).ToActionResultOfT();
 ```
 
 ### Conversion to IResult (minimal API)
 
-For the modern [minimal API](https://docs.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis), call `ToResult()` extension method on a `IDomainResult` value to return the corresponding `IResult` instance.
+For the [minimal API](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis):
 
-The conversions return [`Results<...>`](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/responses#resultstresult1-tresultn) unions of typed results, which implement `IResult`.
-The minimal API reads the success responses and their types from the return type, so an endpoint needs no `.Produces<T>()`.
-The problem responses still need `.ProducesProblem()`, because `HttpCodeConvention` sets their HTTP codes at run time.
-On .NET 9, a `Task<Results<...>>` return type also adds a `200` response typed as the `Results<...>` union.
+| Extension method   | Domain result    | Returned type                                  |
+|--------------------|------------------|------------------------------------------------|
+| `ToResult()`       | With no value    | `Results<NoContent, ProblemHttpResult>`        |
+| `ToResult()`       | With a value     | `Results<Ok<T>, NoContent, ProblemHttpResult>` |
+| `ToCustomResult()` | With a value     | `Results<TResult, ProblemHttpResult>`          |
 
-| Returned type                                  | Returned type wrapped in `Task`                      | Extension methods  |
-|------------------------------------------------|------------------------------------------------------|--------------------|
-| `Results<NoContent, ProblemHttpResult>`        | `Task<Results<NoContent, ProblemHttpResult>>`        | `ToResult()`       |
-| `Results<Ok<T>, NoContent, ProblemHttpResult>` | `Task<Results<Ok<T>, NoContent, ProblemHttpResult>>` | `ToResult()`       |
-| `Results<TResult, ProblemHttpResult>`          | `Task<Results<TResult, ProblemHttpResult>>`          | `ToCustomResult()` |
-
-The methods also take a `ValueTask` of the domain result, such as `ValueTask<IDomainResult<T>>`, and return a `Task`.
-
-#### Examples (IResult conversion)
+These [`Results<...>`](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/responses#resultstresult1-tresultn) unions implement `IResult`. OpenAPI reads the success responses from them, so an endpoint needs no `.Produces<T>()`.
+The problem responses still need `.ProducesProblem()`, because `HttpCodeConvention` sets their HTTP codes at run time:
 
 ```csharp
-// Returns `Results<NoContent, ProblemHttpResult>` with HTTP code `204 NoContent` on success
-IDomainResult.ToResult();
-// The same as above, but returns `Task<Results<NoContent, ProblemHttpResult>>` with no need in 'await'
-Task<IDomainResult>.ToResult();
-
-// Returns `Results<Ok<T>, NoContent, ProblemHttpResult>` with HTTP code `200 Ok` along with the value
-IDomainResult<T>.ToResult();
-(T, IDomainResult).ToResult();
-// As above, but returns `Task<Results<Ok<T>, NoContent, ProblemHttpResult>>` with no need in 'await'
-Task<IDomainResult<T>>.ToResult();
-Task<(T, IDomainResult)>.ToResult();
-
-// A `ValueTask` of any shape above returns a `Task` too
-ValueTask<IDomainResult<T>>.ToResult();
+app.MapGet("Invoice", (int invoiceId) => _service.GetInvoice(invoiceId).ToResult())
+   .ProducesProblem(StatusCodes.Status400BadRequest)
+   .ProducesProblem(StatusCodes.Status404NotFound);
 ```
+
+On .NET 9, a `Task<Results<...>>` return type also adds a `200` response typed as the `Results<...>` union.
+
+### Custom response for 2xx HTTP codes
+
+When returning a standard `200` or `204` HTTP code is not enough, the `ToCustom...()` methods take a function that creates the response on success. For example, [201 Created](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/201) with a link to the created resource:
+
+```csharp
+// Classic controller
+[HttpPost]
+[ProducesResponseType(StatusCodes.Status201Created)]
+public ActionResult<int> CreateItem(CreateItemDto dto)
+    => _service.CreateItem(dto)
+               .ToCustomActionResultOfT(val => CreatedAtAction(nameof(GetById), new { id = val }, val));
+
+// Minimal API
+app.MapPost("/", (CreateItemDto dto) =>
+    _service.CreateItem(dto)
+            .ToCustomResult(val => TypedResults.CreatedAtRoute(val, "GetById", new { id = val })));
+```
+
+- The function runs for a `null` value too, and decides the response itself.
+- In controllers, it works with any method of `ControllerBase`, such as `AcceptedAtAction()`, `File()` or `RedirectToAction()`.
+- In the minimal API, OpenAPI gets the response from the type that the function returns. To describe several success responses, return a `Results<...>` union.
 
 ### Conversion from an HTTP response
 
@@ -363,120 +287,44 @@ IDomainResult<InvoiceResponseDto> result = await response.ToDomainResultAsync<In
 var (invoice, details) = await response.ToDomainResultAsync<InvoiceResponseDto>();
 ```
 
-## Custom Problem Details output
+## Error responses
 
-There are ways to tune the Problem Details output, case-by-case or for the whole app.
+### Default response
 
-### Custom response for 2xx HTTP codes
+Both conversions return [ProblemDetails](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.problemdetails) with the messages in `detail`. A failed result from `ValidationResult` items keeps the HTTP code of `Failed`, but returns `ValidationProblemDetails` (`HttpValidationProblemDetails` for `IResult`), as ASP.NET Core model validation does. Without `type` and `traceId`, the two bodies are:
 
-When returning a standard `200` or `204` HTTP code is not enough, there are extension methods to knock yourself out:
-- `ToCustomActionResult()` and `ToCustomActionResultOfT()` for returning `IActionResult`
-- `ToCustomResult()` for returning `Results<TResult, ProblemHttpResult>`, where `TResult` is the type that the custom conversion returns
-
-The custom conversion runs for a `null` value too, and decides the response itself.
-
-Examples of returning [201 Created](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/201) along with a location header field pointing to the created resource (as per [RFC7231](https://tools.ietf.org/html/rfc7231#section-7.2)):
-
-#### Example (custom response for IActionResult)
-
-```csharp
-[HttpPost]
-[ProducesResponseType(StatusCodes.Status201Created)]
-public ActionResult<int> CreateItem(CreateItemDto dto)
-{
-  // Service method for creating an item and returning its ID.
-  // Can return any of the IDomainResult types (e.g. (int, IDomainResult, IDomainResult<int>, Task<...>, etc).
-  var result = _service.CreateItem(dto);
-  // Custom conversion of the successful response only. For others, it returns standard 4xx HTTP codes
-  return result.ToCustomActionResultOfT(
-            // On success returns '201 Created' with a link to '/{id}' route in HTTP headers
-            val => CreatedAtAction(nameof(GetById), new { id = val }, val)
-        );
-}
-
-// Returns an entity by ID
-[HttpGet("{id}")]
-public IActionResult GetById([FromRoute] int id)
-{
-	...
-}
+```jsonc
+// IDomainResult.Failed("Ahh!")
+{ "title": "Bad Request", "status": 400, "detail": "Ahh!" }
+// IDomainResult.Failed(new[] { new ValidationResult("Ahh!", new[] { "Name" }) })
+{ "title": "Bad Request", "status": 400, "errors": { "Name": [ "Ahh!" ] } }
 ```
 
-It works with any of extensions in `Microsoft.AspNetCore.Mvc.ControllerBase`. Here are some:
-
-- [AcceptedAtAction](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.acceptedataction) and [AcceptedAtRoute](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.acceptedatroute) for HTTP code [202 Accepted](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/202);
-- [File](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.File) or [PhysicalFile](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.PhysicalFile) for returning `200 OK` with the specified `Content-Type`, and the specified file name;
-- [Redirect](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.Redirect), [RedirectToRoute](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.RedirectToRoute), [RedirectToAction](https://docs.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.controllerbase.RedirectToAction) for returning [302 Found](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/302) with various details.
-
-#### Example (custom response for IResult)
-
-A similar example for a custom response with the minimal API would look like this
-
-```csharp
-app.MapPost("/",
-            () => _service.CreateItem(dto)
-                          .ToCustomResult(val => TypedResults.CreatedAtRoute(val, "GetById", new { id = val }))
-           )
-```
-
-OpenAPI gets the `201 Created` response with its type from `CreatedAtRoute<T>`.
-To describe several success responses, return a `Results<...>` union from the custom conversion.
+A message without a member name goes under the key `""`. In OpenAPI, declare the validation response with `.ProducesValidationProblem()` on a minimal-API endpoint, or `[ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]` on a controller action.
 
 ### Custom error handling
 
-The default HTTP codes for the supported statuses (`Failed`, `NotFound`, etc.) are defined in the `HttpCodeConvention` class. The default values are:
+To change the HTTP code or the title of a status for the whole app, set the static properties of `HttpCodeConvention` at startup:
 
 ```csharp
-// The HTTP code to return when a request 'failed' (also can be 422)
-int FailedHttpCode { get; set; }                  = 400;
-// The 'title' property of the returned JSON on HTTP code 400
-string FailedProblemDetailsTitle { get; set; }    = "Bad Request";
-
-// The HTTP code to return when a record not found
-int NotFoundHttpCode { get; set; }                = 404;
-// The 'title' property of the returned JSON on HTTP code 404
-string NotFoundProblemDetailsTitle { get; set; }  = "Not Found";
-
-// ...and so on for `Unauthorized` (403), `Conflict` (409), `Content Too Large` (413), `CriticalDependencyError` (503), etc.
+HttpCodeConvention.FailedHttpCode = 422;                          // 400 by default
+HttpCodeConvention.NotFoundProblemDetailsTitle = "Nicht gefunden"; // "Not Found" by default
 ```
 
-Feel free to change them (hmm... remember they're static, with all the pros and cons). The reasons you may want it:
+Each unsuccessful status has such a pair of properties: `<Status>HttpCode` and `<Status>ProblemDetailsTitle`. See the opinions on `422` instead of `400` [here](https://stackoverflow.com/a/52098667/968003) and [here](https://stackoverflow.com/a/20215807/968003).
 
-- Localisation of the titles
-- Favour [422](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/422) HTTP code instead of [400](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/400) (see opinions [here](https://stackoverflow.com/a/52098667/968003) and [here](https://stackoverflow.com/a/20215807/968003)).
+To change a single response, pass an `errorAction` to any of the conversion methods:
 
-The extension methods also support a custom response for special cases when the `IDomainResult.Status` requires a different handler:
-
-For the classic controllers:
 ```csharp
-[HttpGet("[action]")]
-[ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
-public Task<ActionResult<int>> GetFailedWithCustomStatusAndMessage()
-{
-  var res = _service.GetFailedWithNoMessage();
-  return res.ToActionResultOfT(
-            (problemDetails, state) =>
-            {
-              if (state.Errors?.Any() == true)
-                return;
-              problemDetails.Status = 422;      // Replace the default 400 code
-              problemDetails.Title = "D'oh!";   // Replace the default 'Bad Request' title
-              problemDetails.Detail = "I wish devs put more efforts into it...";   // Custom message
-            });
-}
-```
-The same for the minimal API:
-```csharp
-app.MapGet("/", 
-           () => _service.GetFailedWithNoMessage()
-                         .ToResult((problemDetails, state) =>
-                            {
-                                if (state.Errors.Any())
-                                    return;
-                                problemDetails.Status = 422;
-                                problemDetails.Title = "D'oh!";
-                                problemDetails.Detail = "I wish devs put more efforts into it...";
-                            }))
+app.MapGet("/", () => _service.GetFailedWithNoMessage()
+    .ToResult((problemDetails, state) =>
+    {
+        if (state.Errors.Any())
+            return;
+        problemDetails.Status = 422;      // Replace the default 400 code
+        problemDetails.Title = "D'oh!";   // Replace the default 'Bad Request' title
+        problemDetails.Detail = "I wish devs put more efforts into it...";
+    }));
 ```
 
 Both conversions set `type` to the RFC link that ASP.NET Core has for the HTTP code, unless the `errorAction` sets it.
@@ -502,7 +350,7 @@ The `IResult` conversion writes it with the `IProblemDetailsService`. So the two
 | Custom `IProblemDetailsWriter`                                        | Does not apply, as for `ControllerBase.Problem()` | Applies                                            |
 | The customisation reads the `errorAction` extensions and the `errors` | No                                                | Yes                                                |
 
-#### Logging error responses
+### Logging error responses
 
 The library does not log. To log every error response of both conversions, log in the customisation:
 
@@ -524,40 +372,10 @@ A custom MVC `ProblemDetailsFactory` can log too, but only the `IActionResult` c
 
 ## Alternative solutions
 
-The problem solved here is not unique, so how does _DomainResult_ stand out?
-
-### Why not FluentResults?
-
-[FluentResults](https://github.com/altmann/FluentResults) is a great tool for indicating success or failure in the returned object. But there are different objectives:
-
-- _FluentResults_ provides a generalised container for returning results and potential errors;
-- _DomainResult_ is focused on a more specialised case when the Domain Logic is consumed by Web API.
-
-Hence, _DomainResult_ provides out-of-the-box:
-
-- Specialised factory methods (like `IDomainResult.NotFound()` that in _FluentResult_ would be indistinctive from other errors)
-- Supports various ways of conversions to `ActionResult` (returning _Problem Details_ in case of error), functionality that is not available in _FluentResults_ and quite weak in the other NuGets extending _FluentResults_.
-
-### Why not Hellang's ProblemDetails?
-
-[Hellang.Middleware.ProblemDetails](https://github.com/khellang/Middleware) is another good one, where you can map exceptions to problem details.
-
-In this case, the difference is ideological - "_throwing exception_" vs "_returning a faulty status_" for the sad path of execution in the business logic.
-
-Main distinctive features of _DomainResult_ are
-
-- Allows simpler nested calls of the domain logic (no exceptions handlers when severity of their "sad" path is not exception-worthy).
-- Provides a predefined set of responses for main execution paths ("_bad request_", "_not found_", etc.). Works out-of-the-box.
-- Has an option to tune each output independently.
-
-### Why not Ardalis.Result?
-
-[Ardalis.Result](https://github.com/ardalis/Result) is a popular, feature-rich tool, which is close ideologically. It has support of adjoined use-cases and implicit conversion of results to the HTTP output. The latter feature might look tempting at first glance but can also pose an obstacle when using Swagger or other tools relying on the traditional method signature. 
-
-You may like the _DomainResult_ more due to
-
-- Simpler library with narrow focus.
-- An option to use `ValueTuple` as return parameters.
-- Cool extensions for conversion to HTTP output (e.g. ad-hoc conversion to a customised _201 Created_ result).
+| Library | Focus | What _DomainResult_ does differently |
+|---|---|---|
+| [FluentResults](https://github.com/altmann/FluentResults) | A general container for results and errors | A specific status for each outcome (e.g. `NotFound`), and built-in conversion to HTTP responses with _Problem Details_ |
+| [Hellang.Middleware.ProblemDetails](https://github.com/khellang/Middleware) | Maps exceptions to _Problem Details_ | Returns a faulty status instead of throwing an exception, so nested domain calls need no exception handlers |
+| [Ardalis.Result](https://github.com/ardalis/Result) | Feature-rich, with implicit conversion to the HTTP output | A narrower focus, `ValueTuple` as a returned type, and explicit conversion that can be tuned for each endpoint |
 
 Many men, many minds. Make a conscious choice.
