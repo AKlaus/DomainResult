@@ -85,9 +85,9 @@ The _Web API_ controller method would look like:
 [ProducesResponseType(typeof(InvoiceResponseDto), StatusCodes.Status200OK)]
 [ProducesResponseType(StatusCodes.Status400BadRequest)]
 [ProducesResponseType(StatusCodes.Status404NotFound)]
-public Task<IActionResult> GetInvoice()
+public Task<IActionResult> GetInvoice(int invoiceId)
 {
-    return _service.GetInvoice().ToActionResult();
+    return _service.GetInvoice(invoiceId).ToActionResult();
 }
 ```
 
@@ -97,16 +97,16 @@ or leverage [ActionResult&lt;T&gt;](https://docs.microsoft.com/en-us/aspnet/core
 [ProducesResponseType(StatusCodes.Status200OK)]
 [ProducesResponseType(StatusCodes.Status400BadRequest)]
 [ProducesResponseType(StatusCodes.Status404NotFound)]
-public Task<ActionResult<InvoiceResponseDto>> GetInvoice()
+public Task<ActionResult<InvoiceResponseDto>> GetInvoice(int invoiceId)
 {
-    return _service.GetInvoice().ToActionResultOfT();
+    return _service.GetInvoice(invoiceId).ToActionResultOfT();
 }
 ```
 
 or for the _Minimal APIs_ convert to [IResult](https://devblogs.microsoft.com/dotnet/asp-net-core-updates-in-net-6-preview-7/#added-iresult-implementations-for-producing-common-http-responses):
 
 ```csharp
-app.MapGet("Invoice", () => _service.GetInvoice().ToResult())
+app.MapGet("Invoice", (int invoiceId) => _service.GetInvoice(invoiceId).ToResult())
    .ProducesProblem(StatusCodes.Status400BadRequest)
    .ProducesProblem(StatusCodes.Status404NotFound);
 ```
