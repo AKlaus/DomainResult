@@ -217,6 +217,8 @@ failedResult.ThrowIfNoSuccess();                    // DomainResultException is 
 failedResult.ThrowIfNoSuccess<CustomException>();   // CustomException is thrown here 
 ```
 
+The method also takes a `Task` or a `ValueTask` of the domain result, and returns a `Task`.
+
 ## 'DomainResult' package
 
 **Converts a `IDomainResult`-based object to various `IActionResult` and `IResult`-based types providing 20+ static extension methods, and an `HttpResponseMessage` back to a `IDomainResult`.**

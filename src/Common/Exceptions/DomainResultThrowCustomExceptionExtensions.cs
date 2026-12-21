@@ -98,6 +98,37 @@ public static class DomainResultThrowCustomExceptionExtensions
 		try { throw (TE)Activator.CreateInstance(typeof(TE), ConcatenateErrors(status, errMsg)); }
 		catch (MissingMethodException) { throw new TE(); }
 	}
+
+	/// <summary>
+	///		Throw <typeparamref name="TE"/> if <paramref name="domainResultTask"/>'s <see cref="DomainResult.IsSuccess"/> is <value>false</value>
+	/// </summary>
+	/// <param name="domainResultTask"> The <see cref="System.Threading.Tasks.ValueTask{TResult}"/> to check </param>
+	/// <param name="errMsg"> The error message </param>
+	/// <typeparam name="TE">The exception type to throw if the <see cref="DomainResult.IsSuccess"/> is <value>false</value> </typeparam>
+	public static async Task ThrowIfNoSuccess<TE>(this ValueTask<IDomainResult> domainResultTask, string? errMsg = null) where TE: Exception, new()
+		=> (await domainResultTask.ConfigureAwait(true)).ThrowIfNoSuccess<TE>(errMsg);
+
+	/// <summary>
+	///		Throw <typeparamref name="TE"/> if <paramref name="domainResultTask"/>'s <see cref="DomainResult.IsSuccess"/> is <value>false</value>
+	/// </summary>
+	/// <param name="domainResultTask"> The <see cref="System.Threading.Tasks.ValueTask{TResult}"/> to check </param>
+	/// <param name="errMsg"> The error message </param>
+	/// <returns> The value, if the <see cref="DomainResult.IsSuccess"/> is <value>true</value> </returns>
+	/// <typeparam name="TE">The exception type to throw if the <see cref="DomainResult.IsSuccess"/> is <value>false</value> </typeparam>
+	/// <typeparam name="T"> The value type of successful <paramref name="domainResultTask"/> </typeparam>
+	public static async Task<T> ThrowIfNoSuccess<T, TE>(this ValueTask<IDomainResult<T>> domainResultTask, string? errMsg = null) where TE: Exception, new()
+		=> (await domainResultTask.ConfigureAwait(true)).ThrowIfNoSuccess<T, TE>(errMsg);
+
+	/// <summary>
+	///		Throw <typeparamref name="TE"/> if <paramref name="domainResultTask"/>'s <see cref="DomainResult.IsSuccess"/> is <value>false</value>
+	/// </summary>
+	/// <param name="domainResultTask"> The <see cref="System.Threading.Tasks.ValueTask{TResult}"/> to check </param>
+	/// <param name="errMsg"> The error message </param>
+	/// <returns> The value, if the <see cref="DomainResult.IsSuccess"/> is <value>true</value> </returns>
+	/// <typeparam name="TE">The exception type to throw if the <see cref="DomainResult.IsSuccess"/> is <value>false</value> </typeparam>
+	/// <typeparam name="T"> The value type of successful <paramref name="domainResultTask"/> </typeparam>
+	public static async Task<T> ThrowIfNoSuccess<T, TE>(this ValueTask<(T result, IDomainResult status)> domainResultTask, string? errMsg = null) where TE: Exception, new()
+		=> (await domainResultTask.ConfigureAwait(true)).ThrowIfNoSuccess<T, TE>(errMsg);
 		
 	private static string ConcatenateErrors(IDomainResultBase result, string? baseErrMsg = null)
 		=> result.Error + (!string.IsNullOrWhiteSpace(baseErrMsg) ? ". "+baseErrMsg : "");

@@ -60,4 +60,27 @@ public partial class DomainResult_Throw_Exception_Extensions_Tests
 		// No exception thrown
 		Assert.Equal(10, value);
 	}
+	[Fact]
+	public async Task Successful_IDomainResult_ValueTask_Doesnt_Throw_Exception_On_Check()
+	{
+		var domainResult = ValueTask.FromResult(DomainResult.Success());
+		// No exception thrown
+		await domainResult.ThrowIfNoSuccess();
+	}
+	[Fact]
+	public async Task Successful_DomainResultOfT_ValueTask_Doesnt_Throw_Exception_On_Check()
+	{
+		var domainResult = ValueTask.FromResult(DomainResult.Success(10));
+		var value = await domainResult.ThrowIfNoSuccess();
+		
+		Assert.Equal(10, value);
+	}
+	[Fact]
+	public async Task Successful_IDomainResultOfT_ValueTask_Doesnt_Throw_Exception_On_Check()
+	{
+		var domainResult = ValueTask.FromResult(IDomainResult.Success(10));
+		var value = await domainResult.ThrowIfNoSuccess();
+		
+		Assert.Equal(10, value);
+	}
 }

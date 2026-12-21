@@ -84,4 +84,33 @@ public static class DomainResultThrowExceptionExtensions
 			throw new DomainResultException(status, errMsg);
 		return result;
 	}
+
+	/// <summary>
+	///		Throw <see cref="DomainResultException"/> if <paramref name="domainResultTask"/>'s <see cref="DomainResult.IsSuccess"/> is <value>false</value>
+	/// </summary>
+	/// <param name="domainResultTask"> The <see cref="System.Threading.Tasks.ValueTask{TResult}"/> to check </param>
+	/// <param name="errMsg"> The error message </param>
+	/// <exception cref="DomainResultException"> The thrown exception if the <see cref="DomainResult.IsSuccess"/> is <value>false</value> </exception>
+	public static async Task ThrowIfNoSuccess(this ValueTask<IDomainResult> domainResultTask, string? errMsg = null)
+		=> (await domainResultTask.ConfigureAwait(true)).ThrowIfNoSuccess(errMsg);
+
+	/// <summary>
+	///		Throw <see cref="DomainResultException"/> if <paramref name="domainResultTask"/>'s <see cref="DomainResult.IsSuccess"/> is <value>false</value>
+	/// </summary>
+	/// <param name="domainResultTask"> The <see cref="System.Threading.Tasks.ValueTask{TResult}"/> to check </param>
+	/// <param name="errMsg"> The error message </param>
+	/// <returns> The value, if the <see cref="DomainResult.IsSuccess"/> is <value>true</value> </returns>
+	/// <exception cref="DomainResultException"> The thrown exception if the <see cref="DomainResult.IsSuccess"/> is <value>false</value> </exception>
+	public static async Task<T> ThrowIfNoSuccess<T>(this ValueTask<IDomainResult<T>> domainResultTask, string? errMsg = null)
+		=> (await domainResultTask.ConfigureAwait(true)).ThrowIfNoSuccess(errMsg);
+
+	/// <summary>
+	///		Throw <see cref="DomainResultException"/> if <paramref name="domainResultTask"/>'s <see cref="DomainResult.IsSuccess"/> is <value>false</value>
+	/// </summary>
+	/// <param name="domainResultTask"> The <see cref="System.Threading.Tasks.ValueTask{TResult}"/> to check </param>
+	/// <param name="errMsg"> The error message </param>
+	/// <returns> The value, if the <see cref="DomainResult.IsSuccess"/> is <value>true</value> </returns>
+	/// <exception cref="DomainResultException"> The thrown exception if the <see cref="DomainResult.IsSuccess"/> is <value>false</value> </exception>
+	public static async Task<T> ThrowIfNoSuccess<T>(this ValueTask<(T result, IDomainResult status)> domainResultTask, string? errMsg = null)
+		=> (await domainResultTask.ConfigureAwait(true)).ThrowIfNoSuccess(errMsg);
 }
