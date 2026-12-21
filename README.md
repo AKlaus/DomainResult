@@ -272,10 +272,12 @@ Note: `DomainResult` package has dependency on `Microsoft.AspNetCore.*` namespac
 
 For classic Web API controllers, call the following extension methods on a `IDomainResult` value:
 
-| Returned type     | Returned type wrapped in `Task` | Extension methods                                    |
-|-------------------|---------------------------------|------------------------------------------------------|
-| `IActionResult`   | `Task<IActionResult>`           | `ToActionResult()`, `ToCustomActionResult()`         |
-| `ActionResult<T>` | `Task<ActionResult<T>>`         | `ToActionResultOfT()`, `ToCustomActionResultOfT()`   |
+| Returned type     | Returned type wrapped in `Task` | Extension method            |
+|-------------------|---------------------------------|-----------------------------|
+| `IActionResult`   | `Task<IActionResult>`           | `ToActionResult()`          |
+| `IActionResult`   | `Task<IActionResult>`           | `ToCustomActionResult()`    |
+| `ActionResult<T>` | `Task<ActionResult<T>>`         | `ToActionResultOfT()`       |
+| `ActionResult<T>` | `Task<ActionResult<T>>`         | `ToCustomActionResultOfT()` |
 
 The methods also take a `ValueTask` of the domain result, such as `ValueTask<IDomainResult<T>>`, and return a `Task`.
 
