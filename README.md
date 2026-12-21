@@ -246,7 +246,7 @@ The mapping rules are built around `IDomainResult.Status`:
 
 | `IDomainResult.Status`    | Returned `IActionResult`/`IResult` type with default HTTP code                                                                                                                                                                                                 |
 |---------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `Success`                 | If no value or a `null` value is returned then `204 NoContent` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/204)), otherwise - `200 OK` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/200)), a default value (e.g. `0` or `false`) included<br>Supports custom codes (e.g. `201 Created`) |
+| `Success`                 | If no value or a `null` value is returned then `204 NoContent` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/204)), otherwise - `200 OK` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/200)), a default value (e.g. `0` or `false`) included. Supports custom codes (e.g. `201 Created`) |
 | `NotFound`                | HTTP code `404 NotFound` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404))                                                                                                                                                                |
 | `Failed`                  | HTTP code `400` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/400)) or can be configured to `422` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/422)) or any other code                                                  |
 | `Unauthorized`            | HTTP code `403 Forbidden` ([docs](https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/403))                                                                                                                                                               |
@@ -265,7 +265,7 @@ A failed result from `ValidationResult` items keeps the HTTP code of `Failed`, b
 
 A message without a member name goes under the key `""`. In OpenAPI, declare the validation response with `.ProducesValidationProblem()` on a minimal-API endpoint, or `[ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]` on a controller action.
 
-<sub><sup>Note: `DomainResult` package has dependency on `Microsoft.AspNetCore.*` namespace and `DomainResult.Common` package.</sup></sub>
+Note: `DomainResult` package has dependency on `Microsoft.AspNetCore.*` namespace and `DomainResult.Common` package.
 
 ### Conversion to IActionResult
 
@@ -273,8 +273,8 @@ For classic Web API controllers, call the following extension methods on a `IDom
 
 | Returned type     | Returned type wrapped in `Task` | Extension methods                                    |
 |-------------------|---------------------------------|------------------------------------------------------|
-| `IActionResult`   | `Task<IActionResult>`           | `ToActionResult()`<br>`ToCustomActionResult()`       |
-| `ActionResult<T>` | `Task<ActionResult<T>>`         | `ToActionResultOfT()`<br>`ToCustomActionResultOfT()` |
+| `IActionResult`   | `Task<IActionResult>`           | `ToActionResult()`, `ToCustomActionResult()`         |
+| `ActionResult<T>` | `Task<ActionResult<T>>`         | `ToActionResultOfT()`, `ToCustomActionResultOfT()`   |
 
 The methods also take a `ValueTask` of the domain result, such as `ValueTask<IDomainResult<T>>`, and return a `Task`.
 
