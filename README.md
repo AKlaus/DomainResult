@@ -187,17 +187,15 @@ Task<(int val, IDomainResult state)> res = IDomainResult.NotFoundTask<int>();  /
 // 'Unauthorized' response
 (value, state) = IDomainResult.Unauthorized<int>(); // value = 0, state.Status is 'Unauthorized'
 
-// The other statuses follow the same pattern
-IDomainResult res = IDomainResult.Conflict("Ahh!");                // res.Status is 'Conflict'
-IDomainResult res = IDomainResult.ContentTooLarge("Ahh!");         // res.Status is 'ContentTooLarge'
-IDomainResult res = IDomainResult.CriticalDependencyError("Ahh!"); // res.Status is 'CriticalDependencyError'
+// `Conflict()`, `ContentTooLarge()` and `CriticalDependencyError()` follow the same pattern
 ```
 
 _Notes_:
 
 - The class of the factory method sets the returned type. `IDomainResult.Failed<T>()` returns `(T, IDomainResult)`, and `DomainResult.Failed<T>()` returns `IDomainResult<T>`. The same applies to the other statuses.
 - The `Task` suffix on the factory methods indicates that the returned type is wrapped in a `Task` (e.g. `SuccessTask()`, `FailedTask()`, `NotFoundTask()`, `UnauthorizedTask()`).
-- All factory methods of unsuccessful results take an optional `string` message. `Failed()` and `NotFound()` can also take `IEnumerable<string>`. `Failed()` can also take `IEnumerable<ValidationResult>` (see [ValidationResult](https://docs.microsoft.com/en-us/dotnet/api/system.componentmodel.dataannotations.validationresult)). Then `Errors` shows the member names in brackets, and a cast to `IValidationErrorsProvider` gives the messages keyed by member name.
+- All factory methods of unsuccessful results take an optional `string` message. `Failed()` and `NotFound()` also take `IEnumerable<string>`.
+- `Failed()` also takes [`IEnumerable<ValidationResult>`](https://docs.microsoft.com/en-us/dotnet/api/system.componentmodel.dataannotations.validationresult). Then `Errors` shows the member names in brackets, and a cast to `IValidationErrorsProvider` gives the messages keyed by member name.
 
 ### Type conversion
 Type conversion comes in handy for propagating errors from nested method calls, e.g. from `IDomainResult` to `IDomainResult<T>`, or the other way around, etc.
@@ -357,7 +355,7 @@ A service that calls another API can turn the `HttpResponseMessage` back into a 
 | 413            | `ContentTooLarge`         |
 | Any other code | `CriticalDependencyError` |
 
-The mapping does not read `HttpCodeConvention`. A 2xx response without a body, such as `204`, gives `Success` with the default value of `T`. Any other 2xx body that is not valid JSON for `T` gives `CriticalDependencyError`.
+The mapping does not read `HttpCodeConvention`. An empty 2xx body gives `Success` with the default value of `T`, and invalid JSON for `T` gives `CriticalDependencyError`.
 
 ```csharp
 using var response = await httpClient.GetAsync("invoices/1");
